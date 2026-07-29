@@ -41,6 +41,19 @@
   font-size: 0.82rem;
 }
 
+.themeIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 7px;
+  color: var(--action-primary);
+  background: color-mix(in srgb, var(--action-primary) 9%, transparent);
+  font-size: 0.72rem;
+  vertical-align: -2px;
+}
+
 .option small {
   margin-top: 4px;
   color: var(--ink-tertiary);
@@ -129,6 +142,22 @@
 
 .option[data-preview="sapphire-atelier"] .preview i:nth-child(3) {
   background: #8b9db4;
+}
+
+.option[data-preview="bali-veranda"] .preview {
+  background: #f3e8d5;
+}
+
+.option[data-preview="bali-veranda"] .preview i:first-child {
+  background: #faf3e6;
+}
+
+.option[data-preview="bali-veranda"] .preview i:nth-child(2) {
+  background: #287b78;
+}
+
+.option[data-preview="bali-veranda"] .preview i:nth-child(3) {
+  background: #c08a45;
 }
 
 .selection {

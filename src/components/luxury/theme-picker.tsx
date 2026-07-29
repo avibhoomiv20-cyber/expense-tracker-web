@@ -25,7 +25,12 @@ export function ThemePicker() {
             <i />
           </span>
           <span>
-            <strong>{item.name}</strong>
+            <strong>
+              <span className={styles.themeIcon} aria-hidden="true">
+                {item.icon}
+              </span>
+              {item.name}
+            </strong>
             <small>{item.description}</small>
           </span>
           <span className={styles.selection} aria-hidden="true">

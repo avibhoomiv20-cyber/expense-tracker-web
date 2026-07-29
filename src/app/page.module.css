@@ -77,8 +77,24 @@
 .navigation button span {
   display: grid;
   place-items: center;
-  width: 20px;
-  color: var(--ink-tertiary);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--nav-icon-ink, var(--ink-tertiary));
+  background: var(--nav-icon-surface, transparent);
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease;
+}
+
+:global([data-theme="bali-veranda"]) .navigation button:nth-child(3n + 2) span {
+  color: var(--prestige);
+  background: color-mix(in srgb, var(--prestige) 11%, transparent);
+}
+
+:global([data-theme="bali-veranda"]) .navigation button:nth-child(3n) span {
+  color: var(--positive);
+  background: color-mix(in srgb, var(--positive) 10%, transparent);
 }
 
 .navigation button:hover {

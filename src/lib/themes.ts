@@ -2,6 +2,7 @@ export const THEME_IDS = [
   "montaire-ivory",
   "obsidian-reserve",
   "sapphire-atelier",
+  "bali-veranda",
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -14,24 +15,35 @@ export const THEMES: ReadonlyArray<{
   name: string;
   description: string;
   appearance: "light" | "dark";
+  icon: string;
 }> = [
   {
     id: "montaire-ivory",
     name: "Montaire Ivory",
     description: "Warm, discreet and timeless",
     appearance: "light",
+    icon: "◆",
   },
   {
     id: "obsidian-reserve",
     name: "Obsidian Reserve",
     description: "Private, focused and nocturnal",
     appearance: "dark",
+    icon: "◐",
   },
   {
     id: "sapphire-atelier",
     name: "Sapphire Atelier",
     description: "Crisp, architectural and modern",
     appearance: "light",
+    icon: "◇",
+  },
+  {
+    id: "bali-veranda",
+    name: "Bali Veranda",
+    description: "Sun-washed, relaxed and quietly crafted",
+    appearance: "light",
+    icon: "☼",
   },
 ];
 

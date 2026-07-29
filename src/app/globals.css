@@ -15,6 +15,8 @@
   --positive: #187451;
   --negative: #a63c49;
   --warning: #9b681d;
+  --nav-icon-surface: transparent;
+  --nav-icon-ink: var(--ink-tertiary);
   --shadow-card: 0 1px 1px rgba(19, 26, 35, 0.03), 0 15px 38px rgba(19, 26, 35, 0.07);
   --shadow-floating: 0 24px 64px rgba(19, 26, 35, 0.16);
 }
@@ -57,6 +59,28 @@
   --warning: #a56b1a;
   --shadow-card: 0 1px 1px rgba(20, 34, 51, 0.03), 0 16px 40px rgba(20, 34, 51, 0.08);
   --shadow-floating: 0 24px 64px rgba(20, 34, 51, 0.18);
+}
+
+[data-theme="bali-veranda"] {
+  color-scheme: light;
+  --canvas: #f3e8d5;
+  --canvas-elevated: #faf3e6;
+  --surface: #fffdf8;
+  --surface-raised: #ffffff;
+  --ink-primary: #29372f;
+  --ink-secondary: #687368;
+  --ink-tertiary: #8a9188;
+  --line-subtle: rgba(41, 55, 47, 0.1);
+  --action-primary: #287b78;
+  --action-primary-hover: #1f625f;
+  --prestige: #c08a45;
+  --positive: #3f7954;
+  --negative: #b45c4d;
+  --warning: #af742d;
+  --nav-icon-surface: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  --nav-icon-ink: var(--action-primary);
+  --shadow-card: 0 1px 1px rgba(56, 43, 26, 0.03), 0 16px 40px rgba(85, 61, 31, 0.09);
+  --shadow-floating: 0 24px 64px rgba(75, 53, 27, 0.18);
 }
 
 :root {

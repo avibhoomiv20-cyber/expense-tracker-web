@@ -494,9 +494,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const { data, error: functionError } =
         await client.functions.invoke<AIInsightResponse>("expense-ai-chat", {
           body: {
-            message: input.message.trim().slice(0, 600),
+            message: input.message.trim(),
             selectedMonth: input.selectedMonth,
-            history: input.history.slice(-4),
+            history: input.history.slice(-12),
           },
         });
 

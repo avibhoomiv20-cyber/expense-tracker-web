@@ -1205,6 +1205,53 @@
   white-space: pre-wrap;
 }
 
+.aiMessageBody {
+  display: grid;
+  gap: 7px;
+}
+
+.aiMessageBody h3 {
+  margin: 7px 0 1px;
+  color: var(--ink-primary);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.aiBullet {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: 3px;
+  align-items: start;
+}
+
+.aiBullet > span {
+  margin: 0;
+  color: var(--action-primary);
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  line-height: 1.72;
+  text-transform: none;
+}
+
+.aiMessageGap {
+  height: 3px;
+}
+
+.aiClearButton {
+  justify-self: end;
+  border: 0;
+  background: transparent;
+  color: var(--ink-tertiary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+.aiClearButton:hover {
+  color: var(--ink-primary);
+}
+
 .aiThinking {
   display: grid;
   grid-template-columns: repeat(3, 7px) minmax(0, 1fr);
@@ -1391,6 +1438,53 @@
   font-size: 0.75rem;
 }
 
+.budgetTotalSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  border: 1px solid color-mix(in srgb, var(--action-primary) 20%, var(--line-subtle));
+  border-radius: var(--radius-medium);
+  background: color-mix(in srgb, var(--action-primary) 6%, var(--surface));
+  box-shadow: var(--shadow-card);
+}
+
+.budgetTotalSummary > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.budgetTotalSummary > div > span {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--action-primary);
+  background: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.budgetTotalSummary p {
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.budgetTotalSummary small {
+  color: var(--ink-tertiary);
+  font-size: 0.7rem;
+}
+
+.budgetTotalSummary > strong {
+  color: var(--action-primary);
+  font-size: clamp(1.3rem, 2vw, 1.75rem);
+  font-variant-numeric: tabular-nums;
+}
+
 .budgetGroups {
   display: grid;
   gap: 10px;
@@ -1423,6 +1517,20 @@
 .budgetGroupSummary div > strong,
 .budgetGroupSummary div > small {
   display: block;
+}
+
+.budgetGroupTotal {
+  display: grid;
+  gap: 3px;
+  justify-items: end;
+  color: var(--action-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.budgetGroupTotal small {
+  color: var(--ink-tertiary);
+  font-size: 0.62rem;
+  font-weight: 700;
 }
 
 .budgetGroupSummary div > small {

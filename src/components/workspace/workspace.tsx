@@ -30,6 +30,47 @@ const destinationIcons = ["◔", "▦", "☷", "▥", "⌁", "◒", "⚙"];
 const mobileDestinations = ["Summary", "Sheet", "Records", "Insights"];
 const mobileMoreDestinations = ["Year", "Budget", "Settings"];
 
+function readStoredAIConversation(key: string): AIChatMessage[] {
+  if (typeof window === "undefined" || !key) return [];
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is AIChatMessage =>
+            item
+            && (item.role === "user" || item.role === "assistant")
+            && typeof item.content === "string",
+        ).slice(-24)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function FormattedAIMessage({ content }: { content: string }) {
+  const inline = (text: string) =>
+    text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+      part.startsWith("**") && part.endsWith("**")
+        ? <strong key={index}>{part.slice(2, -2)}</strong>
+        : part,
+    );
+
+  return (
+    <div className={styles.aiMessageBody}>
+      {content.split("\n").map((line, index) => {
+        const heading = line.match(/^#{1,3}\s+(.+)$/);
+        const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+        const numbered = line.match(/^\s*(\d+)[.)]\s+(.+)$/);
+        if (heading) return <h3 key={index}>{inline(heading[1])}</h3>;
+        if (bullet) return <div className={styles.aiBullet} key={index}><span>•</span><p>{inline(bullet[1])}</p></div>;
+        if (numbered) return <div className={styles.aiBullet} key={index}><span>{numbered[1]}.</span><p>{inline(numbered[2])}</p></div>;
+        if (!line.trim()) return <div className={styles.aiMessageGap} key={index} />;
+        return <p key={index}>{inline(line)}</p>;
+      })}
+    </div>
+  );
+}
+
 type MonthPreview = {
   income: number;
   budget: number;
@@ -1048,12 +1089,20 @@ function InsightsView({
   selectedMonth: string;
 }) {
   const finance = useFinance();
+  const conversationKey = `expense-ai-insights:${finance.user?.id ?? ""}`;
   const [explanation, setExplanation] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState<AIChatMessage[]>([]);
+  const [messages, setMessages] = useState<AIChatMessage[]>(
+    () => readStoredAIConversation(conversationKey),
+  );
   const [aiResponse, setAIResponse] = useState<AIInsightResponse | null>(null);
   const [asking, setAsking] = useState(false);
   const [aiError, setAIError] = useState("");
+  useEffect(() => {
+    if (conversationKey) {
+      window.sessionStorage.setItem(conversationKey, JSON.stringify(messages.slice(-24)));
+    }
+  }, [conversationKey, messages]);
   const position = data.income - data.spent;
   const largest = [...data.categories].sort((a, b) => b.actual - a.actual)[0];
   const uncategorized = data.expenses.filter((expense) => !expense.category_id);
@@ -1093,7 +1142,7 @@ function InsightsView({
       const response = await finance.askAI({
         message: question,
         selectedMonth,
-        history: messages.slice(-4),
+        history: messages.slice(-12),
       });
       setAIResponse(response);
       setMessages([
@@ -1187,8 +1236,9 @@ function InsightsView({
             <p className="eyebrow">Private AI briefing</p>
             <h2 id="ai-insights-title">Ask about {monthLabel}</h2>
             <p>
-              Opt-in and read only. The model receives grouped totals and record
-              counts—not names, notes, descriptions, or your email address.
+              Opt-in and read only. The model receives category and monthly
+              aggregates from your complete synced history—not
+              notes, transaction descriptions, or your email address.
             </p>
           </div>
           <span className={styles.aiPrivacyBadge}>Aggregates only</span>
@@ -1213,10 +1263,13 @@ function InsightsView({
 
         {messages.length > 0 && (
           <div className={styles.aiConversation} aria-live="polite">
+            <button type="button" className={styles.aiClearButton} onClick={() => setMessages([])}>
+              Clear chat
+            </button>
             {messages.map((message, index) => (
               <article data-role={message.role} key={`${message.role}-${index}`}>
                 <span>{message.role === "user" ? "You" : "Private AI"}</span>
-                <p>{message.content}</p>
+                <FormattedAIMessage content={message.content} />
               </article>
             ))}
           </div>
@@ -1242,7 +1295,7 @@ function InsightsView({
           <textarea
             aria-label="Question for private AI"
             value={prompt}
-            maxLength={600}
+            maxLength={4000}
             rows={3}
             onChange={(event) => setPrompt(event.target.value)}
             onKeyDown={(event) => {
@@ -1255,10 +1308,10 @@ function InsightsView({
                 void askPrivateAI();
               }
             }}
-            placeholder="Ask a focused question about this month…"
+            placeholder="Ask a detailed question about any month, year, category, or plan…"
           />
           <div>
-            <small>{prompt.length}/600 · ⌘ Enter to ask</small>
+            <small>{prompt.length}/4000 · ⌘ Enter to ask</small>
             <LuxuryButton
               disabled={!finance.online || asking || !prompt.trim()}
               onClick={() => void askPrivateAI()}
@@ -1319,14 +1372,25 @@ function BudgetView({
   onSavePlan: (year: number, month: number, rupees: number) => Promise<boolean>;
 }) {
   const finance = useFinance();
+  const coachConversationKey = `expense-ai-budget:${finance.user?.id ?? ""}`;
   const [budgetTab, setBudgetTab] = useState<"plan" | "coach" | "history">("plan");
   const [plannedIncome, setPlannedIncome] = useState(String(data.planned || ""));
   const [expandedGroup, setExpandedGroup] = useState<string | null>("Regular commitments");
   const [saveMessage, setSaveMessage] = useState("");
   const [coachQuestion, setCoachQuestion] = useState("");
-  const [coachAnswer, setCoachAnswer] = useState("");
+  const [coachMessages, setCoachMessages] = useState<AIChatMessage[]>(
+    () => readStoredAIConversation(coachConversationKey),
+  );
   const [coachError, setCoachError] = useState("");
   const [askingCoach, setAskingCoach] = useState(false);
+  useEffect(() => {
+    if (coachConversationKey) {
+      window.sessionStorage.setItem(
+        coachConversationKey,
+        JSON.stringify(coachMessages.slice(-24)),
+      );
+    }
+  }, [coachConversationKey, coachMessages]);
   const groupDefinitions = [
     ["Regular commitments", ["regular"]],
     ["Irregular commitments", ["irregular"]],
@@ -1363,21 +1427,39 @@ function BudgetView({
     .flatMap((group) => group.categories)
     .reduce((sum, category) => sum + (categoryBudgets[category.id] ?? category.budget), 0);
   const allocated = spendingAllocated + wealthAllocated;
+  const totalBudget = data.categories
+    .filter((category) => category.id && category.type !== "assets")
+    .reduce(
+      (sum, category) =>
+        sum + (categoryBudgets[category.id] ?? category.budget),
+      0,
+    );
   const allocationPercent = Number(plannedIncome) > 0 ? Math.min(100, Math.round((allocated / Number(plannedIncome)) * 100)) : 0;
   async function askBudgetCoach() {
     const question = coachQuestion.trim();
     if (!question || askingCoach) return;
     setAskingCoach(true);
     setCoachError("");
+    const nextMessages: AIChatMessage[] = [
+      ...coachMessages,
+      { role: "user", content: question },
+    ];
+    setCoachMessages(nextMessages);
+    setCoachQuestion("");
     try {
       const response = await finance.askAI({
         message: question,
         selectedMonth: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`,
-        history: [],
+        history: coachMessages.slice(-12),
       });
-      setCoachAnswer(response.answer);
+      setCoachMessages([
+        ...nextMessages,
+        { role: "assistant", content: response.answer },
+      ]);
     } catch (error) {
       setCoachError(error instanceof Error ? error.message : "Budget Coach is temporarily unavailable.");
+      setCoachMessages(coachMessages);
+      setCoachQuestion(question);
     } finally {
       setAskingCoach(false);
     }
@@ -1391,13 +1473,29 @@ function BudgetView({
       </section>
       {budgetTab === "coach" ? (
         <section className={styles.aiStudio}>
-          <div className={styles.aiStudioHeading}><div><p className="eyebrow">Read-only guidance</p><h2>AI Budget Coach</h2><p>Ask how to adjust your plan using anonymous totals for {monthLabel}. The coach cannot change a budget.</p></div><span className={styles.aiPrivacyBadge}>Private aggregates</span></div>
+          <div className={styles.aiStudioHeading}><div><p className="eyebrow">Read-only guidance</p><h2>AI Budget Coach</h2><p>Ask about any month, year, category, or trend in your complete synced history. The coach cannot change a budget.</p></div><span className={styles.aiPrivacyBadge}>Private aggregates</span></div>
           <div className={styles.aiSuggestions}>
-            {["Suggest a realistic budget using my spending", "Where am I over budget?", "How can I increase savings safely?"].map((question) => <button type="button" key={question} onClick={() => setCoachQuestion(question)}>{question}</button>)}
+            {[
+              "Recommend monthly category budgets using the last 6 complete months. Show the average, suggested amount, and reason.",
+              "Compare current budgets with the last 6 complete months and show only categories that need adjustment.",
+              "Separate spending from savings and suggest a realistic monthly savings target using my history.",
+            ].map((question) => <button type="button" key={question} onClick={() => setCoachQuestion(question)}>{question}</button>)}
           </div>
-          {coachAnswer && <div className={styles.aiConversation}><article data-role="assistant"><span>Budget Coach</span><p>{coachAnswer}</p></article></div>}
+          {coachMessages.length > 0 && (
+            <div className={styles.aiConversation} aria-live="polite">
+              <button type="button" className={styles.aiClearButton} onClick={() => setCoachMessages([])}>
+                Clear chat
+              </button>
+              {coachMessages.map((message, index) => (
+                <article data-role={message.role} key={`${message.role}-${index}`}>
+                  <span>{message.role === "user" ? "You" : "Budget Coach"}</span>
+                  <FormattedAIMessage content={message.content} />
+                </article>
+              ))}
+            </div>
+          )}
           {coachError && <div className={styles.aiError}><strong>Coach unavailable</strong><p>{coachError}</p></div>}
-          <div className={styles.aiComposer}><textarea maxLength={600} value={coachQuestion} onChange={(event) => setCoachQuestion(event.target.value)} placeholder="Ask a budget question…" /><div><small>{coachQuestion.length}/600</small><LuxuryButton disabled={askingCoach || !coachQuestion.trim()} onClick={() => void askBudgetCoach()}>{askingCoach ? "Thinking…" : "Ask coach"}</LuxuryButton></div></div>
+          <div className={styles.aiComposer}><textarea maxLength={4000} value={coachQuestion} onChange={(event) => setCoachQuestion(event.target.value)} placeholder="Ask a detailed budget question or follow up…" /><div><small>{coachQuestion.length}/4000</small><LuxuryButton disabled={askingCoach || !coachQuestion.trim()} onClick={() => void askBudgetCoach()}>{askingCoach ? "Thinking…" : "Ask coach"}</LuxuryButton></div></div>
         </section>
       ) : budgetTab === "history" ? (
         <section className="luxuryCard">
@@ -1432,6 +1530,16 @@ function BudgetView({
         <div><span style={{ width: `${allocationPercent}%` }} /></div>
         <p>{money.format(spendingAllocated)} spending · {money.format(wealthAllocated)} savings and assets · {money.format(allocated)} total.</p>
       </section>
+      <section className={styles.budgetTotalSummary} aria-label={`${monthLabel} total budget`}>
+        <div>
+          <span aria-hidden="true">Σ</span>
+          <div>
+            <p>Total monthly budget</p>
+            <small>{monthLabel}</small>
+          </div>
+        </div>
+        <strong>{money.format(totalBudget)}</strong>
+      </section>
       <section className={styles.budgetGroups}>
         {groups.map((group) => {
           const amount = group.categories.reduce(
@@ -1446,7 +1554,10 @@ function BudgetView({
                 <span className={styles.budgetRail} />
                 <div><strong>{group.name}</strong><small>{group.categories.length} categories</small></div>
                 <div className={styles.budgetProgress}><span style={{ width: `${Math.min(100, (amount / Math.max(allocated, 1)) * 100)}%` }} /></div>
-                <strong>{money.format(amount)}</strong>
+                <strong className={styles.budgetGroupTotal}>
+                  <small>Group budget</small>
+                  {money.format(amount)}
+                </strong>
                 <LuxuryButton
                   variant="quiet"
                   aria-expanded={expanded}

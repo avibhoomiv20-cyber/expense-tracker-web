@@ -32,8 +32,8 @@ export function LoginForm({ initialMessage = "" }: { initialMessage?: string }) 
         ? "Signing in securely…"
         : "Creating your private workspace…",
     );
-    const supabase = getSupabaseBrowserClient();
     try {
+      const supabase = getSupabaseBrowserClient();
       if (mode === "sign-in") {
         const { error } = await supabase.auth.signInWithPassword({
           email: email.trim(),

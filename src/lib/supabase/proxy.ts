@@ -26,6 +26,9 @@ export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !publishableKey) {
+    if (path === "/login") {
+      return protect(NextResponse.next({ request }));
+    }
     return protect(
       NextResponse.redirect(new URL("/login?error=configuration", request.url)),
     );

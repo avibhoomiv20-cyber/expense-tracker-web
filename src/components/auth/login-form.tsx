@@ -8,6 +8,9 @@ import styles from "@/app/page.module.css";
 
 function safeAuthMessage(error: unknown) {
   const message = error instanceof Error ? error.message.toLowerCase() : "";
+  if (message.includes("supabase is not configured")) {
+    return "Local Supabase configuration is missing. Add the project URL and publishable key to .env.local, then restart the app.";
+  }
   if (message.includes("invalid login")) return "Email or password is incorrect.";
   if (message.includes("email not confirmed")) {
     return "Confirm your email before signing in.";

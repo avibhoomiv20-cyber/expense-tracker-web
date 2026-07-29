@@ -142,8 +142,7 @@
 .topbar,
 .toolbar,
 .sectionHeading,
-.notice,
-.loadingState {
+.notice {
   display: flex;
   align-items: center;
 }
@@ -273,6 +272,22 @@
   color: var(--surface-raised);
   background: var(--positive);
   box-shadow: 0 0 0 7px color-mix(in srgb, var(--positive) 11%, transparent);
+}
+
+.statusOrb[data-tone="negative"] {
+  background: var(--negative);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--negative) 11%, transparent);
+}
+
+.statusOrb[data-tone="warning"] {
+  background: var(--warning);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--warning) 11%, transparent);
+}
+
+.statusOrb[data-tone="neutral"] {
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--ink-primary) 12%, var(--surface-raised));
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--ink-primary) 6%, transparent);
 }
 
 .heroStatus small,
@@ -418,34 +433,44 @@
 }
 
 .feedbackGrid {
-  grid-template-columns: 0.7fr 1.3fr;
+  grid-template-columns: 1fr;
   margin-top: 18px;
 }
 
-.loadingState {
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.loadingState > span {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-}
-
-.loadingState > div {
+.activitySummary {
   display: grid;
-  flex: 1;
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
 }
 
-.loadingState div span {
-  width: 68%;
-  height: 9px;
+.activitySummary > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--surface-raised) 58%, transparent);
 }
 
-.loadingState div span:last-child {
-  width: 42%;
+.activitySummary strong,
+.activitySummary span {
+  display: block;
+}
+
+.activitySummary strong {
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.activitySummary span {
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--ink-tertiary);
+  font-size: 0.66rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .supporting {
@@ -566,7 +591,7 @@
 }
 
 .tableHeader {
-  padding: 0 18px;
+  padding: 0 14px;
   color: var(--ink-tertiary);
   font-size: 0.72rem;
   font-weight: 680;
@@ -623,16 +648,20 @@
 }
 
 .sheetAddButton {
-  gap: 5px;
-  min-height: 34px;
-  padding: 0 12px;
-  border-color: color-mix(in srgb, var(--action-primary) 19%, var(--line-subtle));
-  background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
+  justify-self: end;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: color-mix(in srgb, var(--action-primary) 20%, var(--line-subtle));
+  border-radius: 50%;
+  color: var(--action-primary);
+  background: color-mix(in srgb, var(--action-primary) 5%, var(--surface-raised));
   box-shadow: none;
 }
 
 .sheetAddButton:hover {
-  border-color: color-mix(in srgb, var(--action-primary) 34%, var(--line-subtle));
+  border-color: color-mix(in srgb, var(--action-primary) 24%, var(--line-subtle));
   color: var(--action-primary);
   background: color-mix(in srgb, var(--action-primary) 8%, var(--surface-raised));
 }
@@ -688,31 +717,85 @@
 
 .recordRow {
   display: grid;
-  grid-template-columns: 90px 1fr 130px 76px;
+  grid-template-columns: minmax(180px, 1fr) auto;
   align-items: center;
-  min-height: 46px;
-  padding: 0 12px;
+  gap: 20px;
+  min-height: 58px;
+  padding: 0;
   border-top: 1px solid var(--line-subtle);
   color: var(--ink-secondary);
   font-size: 0.76rem;
 }
 
-.recordRow > span:nth-child(3) {
+.recordIdentity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.recordIdentity > span {
+  color: var(--ink-tertiary);
+  font-size: 0.7rem;
+}
+
+.recordIdentity > strong {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recordControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inlineAmountField {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  width: 118px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  color: var(--ink-tertiary);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+}
+
+.inlineAmountField:focus-within {
+  border-color: color-mix(in srgb, var(--action-primary) 48%, var(--line-subtle));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action-primary) 9%, transparent);
+}
+
+.inlineAmountField input {
+  width: 100%;
+  border: 0;
+  outline: 0;
   color: var(--ink-primary);
+  background: transparent;
+  font: inherit;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 680;
   text-align: right;
 }
 
-.recordEditButton {
+.recordActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.recordIconButton,
+.recordDeleteButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 0 10px;
+  width: 32px;
+  height: 32px;
   border: 1px solid color-mix(in srgb, var(--action-primary) 17%, var(--line-subtle));
-  border-radius: 999px;
+  border-radius: 10px;
   color: var(--action-primary);
   background: color-mix(in srgb, var(--action-primary) 6%, transparent);
   font-weight: 680;
@@ -722,10 +805,29 @@
     transform var(--motion-fast) var(--ease-luxury);
 }
 
-.recordEditButton:hover {
+.recordIconButton:hover {
   border-color: color-mix(in srgb, var(--action-primary) 30%, var(--line-subtle));
   background: color-mix(in srgb, var(--action-primary) 10%, transparent);
   transform: translateY(-1px);
+}
+
+.recordDeleteButton {
+  border-color: color-mix(in srgb, var(--negative) 18%, var(--line-subtle));
+  color: var(--negative);
+  background: color-mix(in srgb, var(--negative) 5%, transparent);
+}
+
+.recordDeleteButton:hover {
+  border-color: color-mix(in srgb, var(--negative) 34%, var(--line-subtle));
+  background: color-mix(in srgb, var(--negative) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.recordInlineStatus {
+  grid-column: 1 / -1;
+  padding: 2px 0 5px;
+  color: var(--ink-tertiary);
+  text-align: right;
 }
 
 .emptySheet {
@@ -836,7 +938,7 @@
 .recordsHeader,
 .recordsRow {
   display: grid;
-  grid-template-columns: 95px minmax(220px, 1.2fr) minmax(190px, 1fr) 150px 54px;
+  grid-template-columns: 95px minmax(220px, 1.2fr) minmax(190px, 1fr) 150px 76px;
   align-items: center;
   gap: 12px;
   min-width: 760px;
@@ -851,8 +953,7 @@
   font-weight: 700;
 }
 
-.recordsHeader span:nth-child(4),
-.recordsRow > strong:nth-child(4) {
+.recordsHeader span:nth-child(4) {
   text-align: right;
 }
 
@@ -868,19 +969,50 @@
   color: var(--ink-primary);
 }
 
-.recordsRow > strong[data-income="true"] {
+.recordsAmountField {
+  display: flex;
+  align-items: center;
+  width: 136px;
+  min-height: 36px;
+  padding: 0 9px;
+  justify-self: end;
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  color: var(--negative);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+}
+
+.recordsAmountField[data-income="true"] {
   color: var(--positive);
 }
 
-.recordsRow > strong[data-income="false"] {
-  color: var(--negative);
+.recordsAmountField:focus-within {
+  border-color: color-mix(in srgb, var(--action-primary) 48%, var(--line-subtle));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action-primary) 9%, transparent);
 }
 
-.recordsRow button {
+.recordsAmountField input {
+  width: 100%;
   border: 0;
-  color: var(--action-primary);
+  outline: 0;
+  color: inherit;
   background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
+  text-align: right;
+}
+
+.recordsActions {
+  display: flex;
+  gap: 6px;
+}
+
+.recordsStatus {
+  grid-column: 1 / -1;
+  padding-bottom: 7px;
+  color: var(--ink-tertiary);
+  text-align: right;
 }
 
 .needsReview {
@@ -966,6 +1098,10 @@
 
 .monthColumn span[data-series="spend"] {
   background: var(--negative);
+}
+
+.monthColumn[data-future="true"] {
+  opacity: 0.34;
 }
 
 .chartSummary {
@@ -1597,7 +1733,11 @@
 }
 
 .budgetSaveRow {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   padding-top: 10px;
+  background: var(--surface);
 }
 
 .settingsStatus > span {
@@ -1663,10 +1803,78 @@
   font-size: 0.72rem;
 }
 
-.settingsList input {
-  width: 42px;
-  height: 24px;
-  accent-color: var(--action-primary);
+.settingsSwitch {
+  cursor: pointer;
+}
+
+.settingsSwitch > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.settingsSwitch > span {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line-subtle);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-primary) 10%, transparent);
+  transition: background var(--motion-fast) ease;
+}
+
+.settingsSwitch > span::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 12%);
+  content: "";
+  transition: transform var(--motion-fast) var(--ease-luxury);
+}
+
+.settingsSwitch > input:checked + span {
+  border-color: var(--action-primary);
+  background: var(--action-primary);
+}
+
+.settingsSwitch > input:checked + span::after {
+  transform: translateX(18px);
+}
+
+.settingsSwitch > input:focus-visible + span {
+  outline: 3px solid color-mix(in srgb, var(--action-primary) 20%, transparent);
+  outline-offset: 2px;
+}
+
+.settingsDiagnostics {
+  padding: 14px 18px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-small);
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  font-size: 0.75rem;
+}
+
+.settingsDiagnostics summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.settingsDiagnostics > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) auto;
+  gap: 9px 20px;
+  padding-top: 14px;
+}
+
+.settingsDiagnostics span {
+  color: var(--ink-tertiary);
 }
 
 .settingsFeedback {
@@ -2349,9 +2557,10 @@
     font-size: 0.88rem;
   }
 
-  .recordsRow > strong:nth-child(4) {
+  .recordsAmountField {
     grid-column: 2;
     grid-row: 1;
+    width: 128px;
     font-size: 0.86rem;
   }
 
@@ -2368,14 +2577,15 @@
     font-size: 0.7rem;
   }
 
-  .recordsRow > button {
+  .recordsActions {
     grid-column: 2;
     grid-row: 2 / span 2;
-    min-height: 38px;
-    padding: 0 11px;
-    border: 1px solid color-mix(in srgb, var(--action-primary) 18%, var(--line-subtle));
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--action-primary) 6%, transparent);
+    justify-self: end;
+  }
+
+  .recordsStatus {
+    grid-column: 1 / -1;
+    grid-row: 4;
   }
 
   .yearChart {
@@ -2471,6 +2681,8 @@
   .categorySummary > .sheetAddButton {
     grid-column: 3;
     grid-row: 1;
+    width: 38px;
+    min-width: 38px;
     min-height: 38px;
   }
 
@@ -2498,31 +2710,27 @@
   }
 
   .recordRow {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 1fr;
     gap: 5px 10px;
-    min-height: 76px;
+    min-height: 106px;
     padding: 10px 0;
   }
 
-  .recordRow > strong {
+  .recordIdentity {
     grid-column: 1;
     grid-row: 1;
+    gap: 3px;
   }
 
-  .recordRow > span:nth-child(3) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .recordRow > span:first-child {
+  .recordControls {
     grid-column: 1;
     grid-row: 2;
+    justify-content: flex-end;
   }
 
-  .recordEditButton {
-    grid-column: 2;
-    grid-row: 2;
-    min-height: 36px;
+  .recordInlineStatus {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 
   .columns,

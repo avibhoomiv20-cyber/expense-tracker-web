@@ -351,9 +351,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           key: input.id ?? crypto.randomUUID(),
           base_revision: existing?.revision ?? 0,
           row: {
-            category_id: category?.id ?? null,
-            category_name: category?.name ?? null,
-            expense_type: category?.type ?? "variable",
+            category_id: category?.id ?? existing?.category_id ?? null,
+            category_name: category?.name ?? existing?.category_name ?? null,
+            expense_type: category?.type ?? existing?.expense_type ?? "variable",
             title: input.title.trim() || category?.name || "Expense",
             notes: input.title.trim(),
             amount_cents: Math.round(input.amount * 100),

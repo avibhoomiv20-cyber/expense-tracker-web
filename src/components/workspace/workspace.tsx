@@ -207,6 +207,14 @@ export default function Home() {
   }).format(month);
   const monthData = monthDataFromSnapshot(finance.snapshot, month);
   const position = monthData.income - monthData.spent;
+  const budgetedSpend = monthData.categories
+    .filter((category) => category.type !== "assets")
+    .reduce((sum, category) => sum + category.actual, 0);
+  const budgetRemaining = monthData.budget - budgetedSpend;
+  const budgetUsage =
+    monthData.budget > 0
+      ? Math.round((budgetedSpend / monthData.budget) * 100)
+      : null;
   const isYearView = destination === "Year";
   const showsPeriod = destination !== "Settings";
   const connectionState = finance.syncing
@@ -232,6 +240,33 @@ export default function Home() {
 
   function retryConnection() {
     void finance.refresh();
+  }
+
+  async function updateExpenseAmount(id: string, amount: number) {
+    const expense = finance.snapshot.expenses.find((row) => row.id === id);
+    if (!expense) return false;
+    return finance.saveExpense({
+      id,
+      categoryId: expense.category_id,
+      title:
+        expense.title ||
+        expense.notes ||
+        expense.category_name ||
+        "Expense",
+      amount,
+      date: expense.spent_on,
+    });
+  }
+
+  async function updateIncomeAmount(id: string, amount: number) {
+    const income = finance.snapshot.incomes.find((row) => row.id === id);
+    if (!income) return false;
+    return finance.saveIncome({
+      id,
+      source: income.source || "Income",
+      amount,
+      date: income.received_on,
+    });
   }
 
   function openEntry(
@@ -346,13 +381,20 @@ export default function Home() {
               openEntry("expense", "add", null, categoryID)
             }
             onEdit={(id) => openEntry("expense", "edit", id)}
+            onUpdateAmount={updateExpenseAmount}
+            onDelete={(id) => finance.deleteEntity("expense", id)}
             data={monthData}
           />
         ) : destination === "Records" ? (
           <RecordsView
             onEdit={(kind, id) => openEntry(kind, "edit", id)}
+            onUpdateAmount={(kind, id, amount) =>
+              kind === "income"
+                ? updateIncomeAmount(id, amount)
+                : updateExpenseAmount(id, amount)
+            }
+            onDelete={(kind, id) => finance.deleteEntity(kind, id)}
             data={monthData}
-            monthLabel={monthLabel}
           />
         ) : destination === "Year" ? (
           <YearView year={month.getFullYear()} snapshot={finance.snapshot} />
@@ -394,20 +436,33 @@ export default function Home() {
             </p>
           </div>
           <div className={styles.heroStatus}>
-            <span className={styles.statusOrb}>{position < 0 ? "!" : "✓"}</span>
+            <span
+              className={styles.statusOrb}
+              data-tone={
+                budgetUsage === null
+                  ? "neutral"
+                  : budgetRemaining < 0
+                    ? "negative"
+                    : budgetUsage >= 90
+                      ? "warning"
+                      : "positive"
+              }
+            >
+              {budgetUsage === null ? "–" : budgetRemaining < 0 ? "!" : "✓"}
+            </span>
             <div>
-              <small>Private ledger</small>
+              <small>Budget pulse</small>
               <strong>
-                {monthData.spent === 0
-                  ? "No recorded activity"
-                  : position < 0
-                    ? "Attention recommended"
-                    : "Everything is in order"}
+                {budgetUsage === null
+                  ? "No budget configured"
+                  : budgetRemaining < 0
+                    ? `${money.format(Math.abs(budgetRemaining))} over budget`
+                    : `${money.format(budgetRemaining)} remaining`}
               </strong>
               <span>
-                {monthData.spent === 0
-                  ? "No confirmed records this month"
-                  : "Last confirmed moments ago"}
+                {budgetUsage === null
+                  ? `Add a budget for ${monthLabel} to track progress`
+                  : `${budgetUsage}% of ${monthLabel}'s budget used`}
               </span>
             </div>
           </div>
@@ -458,59 +513,64 @@ export default function Home() {
           <section className="luxuryCard">
             <div className={styles.sectionHeading}>
               <div>
-                <p className="eyebrow">Appearance</p>
-                <h2>Your atmosphere</h2>
+                <p className="eyebrow">Monthly activity</p>
+                <h2>{monthLabel} records</h2>
               </div>
             </div>
-            <ThemePicker />
+            <div className={styles.activitySummary}>
+              <div>
+                <strong>{monthData.expenses.length}</strong>
+                <span>Expenses</span>
+              </div>
+              <div>
+                <strong>{monthData.incomes.length}</strong>
+                <span>Income entries</span>
+              </div>
+              <div>
+                <strong>
+                  {monthData.categories.filter((category) => category.actual > 0).length}
+                </strong>
+                <span>Active categories</span>
+              </div>
+            </div>
+            <p className={styles.supporting}>
+              {monthData.expenses.length || monthData.incomes.length
+                ? "Included in your confirmed totals."
+                : `No activity has been recorded for ${monthLabel}.`}
+            </p>
           </section>
         </div>
 
-        <section className={styles.feedbackGrid} aria-label="Interface states">
-          <div className="luxuryCard">
-            <p className="eyebrow">Elegant latency</p>
-            <div className={styles.loadingState}>
-              <span className="skeleton" />
-              <div>
-                <span className="skeleton" />
-                <span className="skeleton" />
-              </div>
-            </div>
-            <p className={styles.supporting}>Updating your private ledger…</p>
-          </div>
+        {connectionState !== "ready" && (
+        <section className={styles.feedbackGrid} aria-label="Connection status">
           <div
             className={styles.notice}
             data-state={connectionState}
             aria-live="polite"
           >
-            <span>{connectionState === "ready" ? "✓" : "!"}</span>
+            <span>!</span>
             <div>
               <strong>
                 {connectionState === "retrying"
                   ? "Reconnecting securely"
-                  : connectionState === "ready"
-                    ? "Connection restored"
-                    : "Connection paused"}
+                  : "Connection paused"}
               </strong>
               <p>
                 {connectionState === "retrying"
                   ? "Your confirmed information remains available."
-                  : connectionState === "ready"
-                    ? "Your confirmed information is current."
-                    : "Your confirmed information remains unchanged."}
+                  : "Your confirmed information remains unchanged."}
               </p>
             </div>
-            {connectionState !== "ready" && (
-              <LuxuryButton
-                variant="quiet"
-                disabled={connectionState === "retrying"}
-                onClick={retryConnection}
-              >
-                {connectionState === "retrying" ? "Trying…" : "Try again"}
-              </LuxuryButton>
-            )}
+            <LuxuryButton
+              variant="quiet"
+              disabled={connectionState === "retrying"}
+              onClick={retryConnection}
+            >
+              {connectionState === "retrying" ? "Trying…" : "Try again"}
+            </LuxuryButton>
           </div>
         </section>
+        )}
           </>
         )}
       </main>
@@ -641,6 +701,16 @@ const money = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
+function parseRupeesInput(value: string): number {
+  return Number(value.replace(/[^\d]/g, "")) || 0;
+}
+
+function formatRupeesInput(value: string | number): string {
+  const numericValue =
+    typeof value === "number" ? value : parseRupeesInput(value);
+  return numericValue ? numericValue.toLocaleString("en-IN") : "";
+}
+
 function formatRecordDate(value: string): string {
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -698,10 +768,14 @@ function exportMonthCSV(data: MonthPreview, monthLabel: string) {
 function SheetView({
   onAdd,
   onEdit,
+  onUpdateAmount,
+  onDelete,
   data,
 }: {
   onAdd: (categoryID?: string) => void;
   onEdit: (id: string) => void;
+  onUpdateAmount: (id: string, amount: number) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
   data: MonthPreview;
 }) {
   const [selectedType, setSelectedType] = useState("regular");
@@ -717,7 +791,10 @@ function SheetView({
   const visibleCategories = data.categories.filter(
     (category) => category.type === selectedType,
   );
-  const left = data.income - data.spent;
+  const budgetedSpend = data.categories
+    .filter((category) => category.type !== "assets")
+    .reduce((sum, category) => sum + category.actual, 0);
+  const budgetRemaining = data.budget - budgetedSpend;
 
   return (
     <div className={styles.sheetView}>
@@ -726,9 +803,9 @@ function SheetView({
         <Metric label="Budget" value={money.format(data.budget)} tone="primary" />
         <Metric label="Spent" value={money.format(data.spent)} tone="negative" />
         <Metric
-          label="Left"
-          value={money.format(left)}
-          tone={left < 0 ? "negative" : "positive"}
+          label="Budget remaining"
+          value={money.format(budgetRemaining)}
+          tone={budgetRemaining < 0 ? "negative" : "positive"}
         />
       </section>
 
@@ -792,6 +869,8 @@ function SheetView({
               }
               onAdd={() => onAdd(category.id || undefined)}
               onEdit={onEdit}
+              onUpdateAmount={onUpdateAmount}
+              onDelete={onDelete}
             />
           ))
         ) : (
@@ -815,12 +894,16 @@ function SheetCategoryRow({
   onToggle,
   onAdd,
   onEdit,
+  onUpdateAmount,
+  onDelete,
 }: {
   category: SheetCategory;
   expanded: boolean;
   onToggle: () => void;
   onAdd: () => void;
   onEdit: (id: string) => void;
+  onUpdateAmount: (id: string, amount: number) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
 }) {
   const left = category.budget - category.actual;
 
@@ -859,28 +942,19 @@ function SheetCategoryRow({
           onClick={onAdd}
         >
           <span aria-hidden="true">＋</span>
-          <span>Add</span>
         </LuxuryButton>
       </div>
       {expanded && (
         <div className={styles.recordList}>
           {category.records.length ? (
             category.records.map((record) => (
-              <div className={styles.recordRow} key={`${record.date}-${record.description}`}>
-                <span>{record.date}</span>
-                <strong>{record.description}</strong>
-                <span>{money.format(record.amount)}</span>
-                <button
-                  type="button"
-                  className={styles.recordEditButton}
-                  aria-label={`Edit ${record.description}`}
-                  title={`Edit ${record.description}`}
-                  onClick={() => onEdit(record.id)}
-                >
-                  <span aria-hidden="true">✎</span>
-                  <span>Edit</span>
-                </button>
-              </div>
+              <SheetRecordRow
+                key={`${record.id}-${record.amount}`}
+                record={record}
+                onEdit={() => onEdit(record.id)}
+                onUpdateAmount={(amount) => onUpdateAmount(record.id, amount)}
+                onDelete={() => onDelete(record.id)}
+              />
             ))
           ) : (
             <p>No spending recorded for this category.</p>
@@ -888,6 +962,116 @@ function SheetCategoryRow({
         </div>
       )}
     </article>
+  );
+}
+
+function SheetRecordRow({
+  record,
+  onEdit,
+  onUpdateAmount,
+  onDelete,
+}: {
+  record: SheetCategory["records"][number];
+  onEdit: () => void;
+  onUpdateAmount: (amount: number) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+}) {
+  const [amount, setAmount] = useState(String(record.amount));
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+
+  async function saveAmount(value: string) {
+    const numericAmount = Number(value);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setAmount(String(record.amount));
+      setStatus("Enter an amount greater than zero.");
+      return;
+    }
+    if (numericAmount === record.amount) return;
+    setSaving(true);
+    setStatus("Saving…");
+    const saved = await onUpdateAmount(numericAmount);
+    setSaving(false);
+    if (saved) {
+      setAmount(String(numericAmount));
+      setStatus("Saved");
+    } else {
+      setAmount(String(record.amount));
+      setStatus("Amount was not saved.");
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete “${record.description}” permanently?`)) return;
+    setSaving(true);
+    setStatus("Deleting…");
+    const deleted = await onDelete();
+    setSaving(false);
+    if (!deleted) setStatus("Record was not deleted.");
+  }
+
+  return (
+    <div className={styles.recordRow}>
+      <div className={styles.recordIdentity}>
+        <strong>{record.description}</strong>
+        <span>{formatRecordDate(record.date)}</span>
+      </div>
+      <div className={styles.recordControls}>
+        <label className={styles.inlineAmountField}>
+          <span aria-hidden="true">₹</span>
+          <input
+            aria-label={`Amount for ${record.description}`}
+            disabled={saving}
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            type="number"
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setStatus("");
+            }}
+            onBlur={(event) => void saveAmount(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                event.currentTarget.value = String(record.amount);
+                setAmount(String(record.amount));
+                setStatus("");
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </label>
+        <div className={styles.recordActions}>
+          <button
+            type="button"
+            className={styles.recordIconButton}
+            aria-label={`Edit details for ${record.description}`}
+            title="Edit date, category, or description"
+            disabled={saving}
+            onClick={onEdit}
+          >
+            <span aria-hidden="true">✎</span>
+          </button>
+          <button
+            type="button"
+            className={styles.recordDeleteButton}
+            aria-label={`Delete ${record.description}`}
+            title="Delete record"
+            disabled={saving}
+            onClick={() => void remove()}
+          >
+            <span aria-hidden="true">🗑︎</span>
+          </button>
+        </div>
+      </div>
+      {status && (
+        <small className={styles.recordInlineStatus} aria-live="polite">
+          {status}
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -910,11 +1094,18 @@ function SheetAmount({
 
 function RecordsView({
   onEdit,
+  onUpdateAmount,
+  onDelete,
   data,
 }: {
   onEdit: (kind: "expense" | "income", id: string) => void;
+  onUpdateAmount: (
+    kind: "expense" | "income",
+    id: string,
+    amount: number,
+  ) => Promise<boolean>;
+  onDelete: (kind: "expense" | "income", id: string) => Promise<boolean>;
   data: MonthPreview;
-  monthLabel: string;
 }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("All");
@@ -973,30 +1164,127 @@ function RecordsView({
         <div className={styles.recordsHeader}>
           <span>Date</span><span>Description</span><span>Category</span><span>Amount</span><span />
         </div>
-        {filtered.map((record) => (
-          <div className={styles.recordsRow} key={`${record.type}-${record.id}`}>
-            <span>{formatRecordDate(record.date)}</span>
-            <strong>{record.description}</strong>
-            <span className={record.category === "Needs review" ? styles.needsReview : undefined}>
-              {record.category}
-            </span>
-            <strong data-income={record.type === "Income"}>
-              {record.type === "Expense" ? "−" : "+"}{money.format(record.amount)}
-            </strong>
-            <button
-              type="button"
-              onClick={() =>
-                onEdit(record.type === "Income" ? "income" : "expense", record.id)
+        {filtered.map((record) => {
+          const recordKind = record.type === "Income" ? "income" : "expense";
+          return (
+            <RecordsRecordRow
+              key={`${record.type}-${record.id}-${record.amount}`}
+              record={record}
+              onEdit={() => onEdit(recordKind, record.id)}
+              onUpdateAmount={(amount) =>
+                onUpdateAmount(recordKind, record.id, amount)
               }
-            >
-              Edit
-            </button>
-          </div>
-        ))}
+              onDelete={() => onDelete(recordKind, record.id)}
+            />
+          );
+        })}
         {!filtered.length && (
           <div className={styles.inlineEmpty}>No records match this search.</div>
         )}
       </section>
+    </div>
+  );
+}
+
+function RecordsRecordRow({
+  record,
+  onEdit,
+  onUpdateAmount,
+  onDelete,
+}: {
+  record: {
+    date: string;
+    description: string;
+    category: string;
+    type: "Expense" | "Income";
+    amount: number;
+  };
+  onEdit: () => void;
+  onUpdateAmount: (amount: number) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+}) {
+  const [amount, setAmount] = useState(String(record.amount));
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+
+  async function saveAmount() {
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setAmount(String(record.amount));
+      setStatus("Enter an amount greater than zero.");
+      return;
+    }
+    if (numericAmount === record.amount) return;
+    setBusy(true);
+    const saved = await onUpdateAmount(numericAmount);
+    setBusy(false);
+    setStatus(saved ? "Saved" : "Amount was not saved.");
+    if (!saved) setAmount(String(record.amount));
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete “${record.description}” permanently?`)) return;
+    setBusy(true);
+    const deleted = await onDelete();
+    setBusy(false);
+    if (!deleted) setStatus("Record was not deleted.");
+  }
+
+  return (
+    <div className={styles.recordsRow}>
+      <span>{formatRecordDate(record.date)}</span>
+      <strong>{record.description}</strong>
+      <span className={record.category === "Needs review" ? styles.needsReview : undefined}>
+        {record.category}
+      </span>
+      <label className={styles.recordsAmountField} data-income={record.type === "Income"}>
+        <span aria-hidden="true">{record.type === "Income" ? "+" : "−"}₹</span>
+        <input
+          aria-label={`Amount for ${record.description}`}
+          disabled={busy}
+          inputMode="decimal"
+          min="0.01"
+          step="0.01"
+          type="number"
+          value={amount}
+          onChange={(event) => {
+            setAmount(event.target.value);
+            setStatus("");
+          }}
+          onBlur={() => void saveAmount()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              setAmount(String(record.amount));
+              setStatus("");
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      <div className={styles.recordsActions}>
+        <button
+          type="button"
+          className={styles.recordIconButton}
+          aria-label={`Edit details for ${record.description}`}
+          title="Edit details"
+          disabled={busy}
+          onClick={onEdit}
+        >
+          <span aria-hidden="true">✎</span>
+        </button>
+        <button
+          type="button"
+          className={styles.recordDeleteButton}
+          aria-label={`Delete ${record.description}`}
+          title="Delete record"
+          disabled={busy}
+          onClick={() => void remove()}
+        >
+          <span aria-hidden="true">🗑︎</span>
+        </button>
+      </div>
+      {status && <small className={styles.recordsStatus}>{status}</small>}
     </div>
   );
 }
@@ -1008,6 +1296,7 @@ function YearView({
   year: number;
   snapshot: FinanceSnapshot;
 }) {
+  const now = new Date();
   const months = Array.from({ length: 12 }, (_, monthIndex) => {
     const prefix = `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
     const income =
@@ -1024,6 +1313,8 @@ function YearView({
       ),
       income,
       spend,
+      year > now.getFullYear() ||
+        (year === now.getFullYear() && monthIndex > now.getMonth()),
     ] as const;
   });
   const yearIncome = months.reduce((sum, month) => sum + month[1], 0);
@@ -1031,10 +1322,14 @@ function YearView({
   const activeMonths = months.filter(
     (month) => month[1] > 0 || month[2] > 0,
   );
-  const highest = [...months].sort((left, right) => right[2] - left[2])[0];
-  const best = [...months].sort(
-    (left, right) => right[1] - right[2] - (left[1] - left[2]),
-  )[0];
+  const highest = activeMonths.length
+    ? [...activeMonths].sort((left, right) => right[2] - left[2])[0]
+    : null;
+  const best = activeMonths.length
+    ? [...activeMonths].sort(
+        (left, right) => right[1] - right[2] - (left[1] - left[2]),
+      )[0]
+    : null;
   const hasData = activeMonths.length > 0;
   const chartMaximum = Math.max(
     1,
@@ -1054,8 +1349,13 @@ function YearView({
           <div className={styles.chartLegend}><span data-tone="income" />Income <span data-tone="spend" />Spend</div>
         </div>
         <div className={styles.yearChart}>
-          {months.map(([label, income, spend]) => (
-            <div className={styles.monthColumn} key={label}>
+          {months.map(([label, income, spend, future]) => (
+            <div
+              className={styles.monthColumn}
+              data-future={future || undefined}
+              key={label}
+              title={`${label}: income ${money.format(income)}, spending ${money.format(spend)}`}
+            >
               <div>
                 <span data-series="income" style={{ height: `${Math.max(income ? 3 : 0, (income / chartMaximum) * 210)}px` }} />
                 <span data-series="spend" style={{ height: `${Math.max(spend ? 3 : 0, (spend / chartMaximum) * 210)}px` }} />
@@ -1066,13 +1366,13 @@ function YearView({
         </div>
         <p className={styles.chartSummary}>
           {hasData
-            ? `${highest[0]} was the highest-spending month at ${money.format(highest[2])}.`
+            ? `${highest?.[0]} was the highest-spending month at ${money.format(highest?.[2] ?? 0)}.`
             : `No confirmed activity is recorded for ${year}.`}
         </p>
       </section>
       <section className={styles.yearBreakdown}>
-        <InsightCard eyebrow="Best month" title={hasData ? best[0] : "Not available"} copy={hasData ? `Monthly position was ${money.format(best[1] - best[2])}.` : "No confirmed monthly position."} tone="positive" />
-        <InsightCard eyebrow="Highest commitment" title={hasData ? highest[0] : "Not available"} copy={hasData ? `Spending reached ${money.format(highest[2])}.` : "No confirmed commitments."} tone="negative" />
+        <InsightCard eyebrow="Best month" title={best?.[0] ?? "Not available"} copy={best ? `Monthly position was ${money.format(best[1] - best[2])}.` : "No confirmed monthly position."} tone="positive" />
+        <InsightCard eyebrow="Highest commitment" title={highest?.[0] ?? "Not available"} copy={highest ? `Spending reached ${money.format(highest[2])}.` : "No confirmed commitments."} tone="negative" />
         <InsightCard eyebrow="Active months" title={`${activeMonths.length} month${activeMonths.length === 1 ? "" : "s"}`} copy="Months without records are not treated as zero activity." tone="primary" />
       </section>
     </div>
@@ -1188,11 +1488,11 @@ function InsightsView({
           tone="primary"
         />
         <InsightCard
-          eyebrow="Attention"
+          eyebrow="Data hygiene"
           title={
             uncategorized.length
               ? `${uncategorized.length} item${uncategorized.length === 1 ? "" : "s"} need review`
-              : "Nothing pending"
+              : "All categorized"
           }
           copy={
             uncategorized.length
@@ -1374,7 +1674,9 @@ function BudgetView({
   const finance = useFinance();
   const coachConversationKey = `expense-ai-budget:${finance.user?.id ?? ""}`;
   const [budgetTab, setBudgetTab] = useState<"plan" | "coach" | "history">("plan");
-  const [plannedIncome, setPlannedIncome] = useState(String(data.planned || ""));
+  const [plannedIncome, setPlannedIncome] = useState(
+    formatRupeesInput(data.planned),
+  );
   const [expandedGroup, setExpandedGroup] = useState<string | null>("Regular commitments");
   const [saveMessage, setSaveMessage] = useState("");
   const [coachQuestion, setCoachQuestion] = useState("");
@@ -1427,6 +1729,7 @@ function BudgetView({
     .flatMap((group) => group.categories)
     .reduce((sum, category) => sum + (categoryBudgets[category.id] ?? category.budget), 0);
   const allocated = spendingAllocated + wealthAllocated;
+  const plannedIncomeValue = parseRupeesInput(plannedIncome);
   const totalBudget = data.categories
     .filter((category) => category.id && category.type !== "assets")
     .reduce(
@@ -1434,7 +1737,9 @@ function BudgetView({
         sum + (categoryBudgets[category.id] ?? category.budget),
       0,
     );
-  const allocationPercent = Number(plannedIncome) > 0 ? Math.min(100, Math.round((allocated / Number(plannedIncome)) * 100)) : 0;
+  const allocationPercent = plannedIncomeValue > 0
+    ? Math.min(100, Math.round((allocated / plannedIncomeValue) * 100))
+    : 0;
   async function askBudgetCoach() {
     const question = coachQuestion.trim();
     if (!question || askingCoach) return;
@@ -1509,14 +1814,17 @@ function BudgetView({
       <section className={styles.budgetHero}>
         <div><p className="eyebrow">Budget plan</p><h2>Plan in {monthLabel}</h2><p>Budgets continue forward until you change them. Earlier months stay unchanged.</p></div>
         <div className={styles.planEditor}>
-          <label><span>Expected income (optional)</span><input aria-label="Expected income for this month" value={plannedIncome} onChange={(event) => setPlannedIncome(event.target.value.replace(/\D/g, ""))} inputMode="numeric" /></label>
+          <label><span>Expected income (optional)</span><input aria-label="Expected income for this month" value={plannedIncome} onChange={(event) => {
+            setPlannedIncome(formatRupeesInput(event.target.value));
+            setSaveMessage("Unsaved expected income.");
+          }} inputMode="numeric" /></label>
           <LuxuryButton
-            disabled={syncing}
+            disabled={syncing || plannedIncomeValue === data.planned}
             onClick={async () => {
               const saved = await onSavePlan(
                 month.getFullYear(),
                 month.getMonth() + 1,
-                Number(plannedIncome || 0),
+                plannedIncomeValue,
               );
               setSaveMessage(saved ? "Expected income saved." : "Expected income was not changed.");
             }}
@@ -1526,7 +1834,7 @@ function BudgetView({
         </div>
       </section>
       <section className={styles.budgetHealth}>
-        <div><strong>Budget health</strong><span>{Number(plannedIncome) > 0 ? `${allocationPercent}% of expected income allocated` : "Expected income is optional"}</span></div>
+        <div><strong>Budget health</strong><span>{plannedIncomeValue > 0 ? `${allocationPercent}% of expected income allocated` : "Expected income is optional"}</span></div>
         <div><span style={{ width: `${allocationPercent}%` }} /></div>
         <p>{money.format(spendingAllocated)} spending · {money.format(wealthAllocated)} savings and assets · {money.format(allocated)} total.</p>
       </section>
@@ -1548,6 +1856,11 @@ function BudgetView({
             0,
           );
           const expanded = expandedGroup === group.name;
+          const groupDirty = group.categories.some(
+            (category) =>
+              (categoryBudgets[category.id] ?? category.budget) !==
+              category.budget,
+          );
           return (
             <article className={styles.budgetGroup} key={group.name}>
               <div className={styles.budgetGroupSummary}>
@@ -1576,15 +1889,14 @@ function BudgetView({
                         ₹
                         <input
                           aria-label={`${category.name} monthly budget`}
-                          value={categoryBudgets[category.id] ?? category.budget}
-                          onChange={(event) =>
+                          value={formatRupeesInput(categoryBudgets[category.id] ?? category.budget)}
+                          onChange={(event) => {
                             setCategoryBudgets((current) => ({
                               ...current,
-                              [category.id]: Number(
-                                event.target.value.replace(/\D/g, ""),
-                              ),
-                            }))
-                          }
+                              [category.id]: parseRupeesInput(event.target.value),
+                            }));
+                            setSaveMessage("Unsaved budget changes.");
+                          }}
                           inputMode="numeric"
                         />
                       </span>
@@ -1593,7 +1905,7 @@ function BudgetView({
                   <div className={styles.budgetSaveRow}>
                     <span />
                     <LuxuryButton
-                      disabled={syncing}
+                      disabled={syncing || !groupDirty}
                       onClick={async () => {
                         const updates = Object.fromEntries(
                           group.categories.map((category) => [
@@ -1610,7 +1922,7 @@ function BudgetView({
                         );
                       }}
                     >
-                      {syncing ? "Saving…" : "Save changes"}
+                      {syncing ? "Saving…" : groupDirty ? "Save changes" : "Saved"}
                     </LuxuryButton>
                   </div>
                 </div>
@@ -1650,14 +1962,14 @@ function SettingsView({
       <section className={styles.settingsStatus}>
         <span>✓</span>
         <div><strong>Supabase connected</strong><p>{finance.user?.email}</p></div>
-        <small>Conflict-safe V3 · Revision {finance.snapshot.highWater}</small>
+        <small>Synced securely</small>
       </section>
       <section className="luxuryCard">
         <div className={styles.sectionHeading}><div><p className="eyebrow">Appearance</p><h2>Your atmosphere</h2></div></div>
         <ThemePicker />
       </section>
       <section className={styles.settingsList}>
-        <label>
+        <label className={styles.settingsSwitch}>
           <div><strong>Automatic sync</strong><small>Sync safely when this device is online</small></div>
           <input
             type="checkbox"
@@ -1673,6 +1985,7 @@ function SettingsView({
               );
             }}
           />
+          <span aria-hidden="true" />
         </label>
         <button
           type="button"
@@ -1720,6 +2033,17 @@ function SettingsView({
           <div><strong>Sign out</strong><small>End this browser session; cloud records remain unchanged</small></div><span>›</span>
         </button>
       </section>
+      <details className={styles.settingsDiagnostics}>
+        <summary>Sync diagnostics</summary>
+        <div>
+          <span>Protocol</span>
+          <strong>Conflict-safe V3</strong>
+          <span>Cloud revision</span>
+          <strong>{finance.snapshot.highWater}</strong>
+          <span>Connection</span>
+          <strong>{finance.online ? "Online" : "Offline"}</strong>
+        </div>
+      </details>
       <p className={styles.settingsFeedback} role="status">{actionStatus}</p>
     </div>
   );

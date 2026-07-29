@@ -19,7 +19,12 @@ function copySessionCookies(source: NextResponse, target: NextResponse) {
 
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  if (path === "/api/health" || path === "/robots.txt") {
+  if (
+    path === "/api/health" ||
+    path === "/robots.txt" ||
+    path === "/sw.js" ||
+    path === "/manifest.webmanifest"
+  ) {
     return protect(NextResponse.next({ request }));
   }
 

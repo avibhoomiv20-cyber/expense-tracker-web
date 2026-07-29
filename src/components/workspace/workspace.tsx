@@ -27,6 +27,8 @@ const destinations = [
   "Settings",
 ];
 const destinationIcons = ["◔", "▦", "☷", "▥", "⌁", "◒", "⚙"];
+const mobileDestinations = ["Summary", "Sheet", "Records", "Insights"];
+const mobileMoreDestinations = ["Year", "Budget", "Settings"];
 
 type MonthPreview = {
   income: number;
@@ -145,6 +147,7 @@ export default function Home() {
   const [entryID, setEntryID] = useState<string | null>(null);
   const [entryCategoryID, setEntryCategoryID] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   const monthLabel = new Intl.DateTimeFormat("en-IN", {
     month: "long",
@@ -170,6 +173,7 @@ export default function Home() {
 
   function selectDestination(nextDestination: string) {
     setDestination(nextDestination);
+    setMobileMoreOpen(false);
     setAnnouncement(`${nextDestination} selected.`);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -248,38 +252,38 @@ export default function Home() {
           </div>
           <div className={styles.toolbar}>
             {showsPeriod && (
-              <>
-            <button
-              className="iconButton"
-              type="button"
-              aria-label={isYearView ? "Previous year" : "Previous month"}
-              onClick={() => moveMonth(isYearView ? -12 : -1)}
-            >
-              ‹
-            </button>
-            <strong>{isYearView ? month.getFullYear() : monthLabel}</strong>
-            <button
-              className="iconButton"
-              type="button"
-              aria-label={isYearView ? "Next year" : "Next month"}
-              onClick={() => moveMonth(isYearView ? 12 : 1)}
-            >
-              ›
-            </button>
-              </>
+              <div className={styles.periodControl}>
+                <button
+                  className="iconButton"
+                  type="button"
+                  aria-label={isYearView ? "Previous year" : "Previous month"}
+                  onClick={() => moveMonth(isYearView ? -12 : -1)}
+                >
+                  ‹
+                </button>
+                <strong>{isYearView ? month.getFullYear() : monthLabel}</strong>
+                <button
+                  className="iconButton"
+                  type="button"
+                  aria-label={isYearView ? "Next year" : "Next month"}
+                  onClick={() => moveMonth(isYearView ? 12 : 1)}
+                >
+                  ›
+                </button>
+              </div>
             )}
             {destination !== "Settings" && destination !== "Year" && (
-              <>
-            <LuxuryButton
-              variant="secondary"
-              onClick={() => openEntry("expense")}
-            >
-              Add expense
-            </LuxuryButton>
-            <LuxuryButton onClick={() => openEntry("income")}>
-              Add income
-            </LuxuryButton>
-              </>
+              <div className={styles.desktopEntryActions}>
+                <LuxuryButton
+                  variant="secondary"
+                  onClick={() => openEntry("expense")}
+                >
+                  Add expense
+                </LuxuryButton>
+                <LuxuryButton onClick={() => openEntry("income")}>
+                  Add income
+                </LuxuryButton>
+              </div>
             )}
           </div>
         </header>
@@ -458,6 +462,92 @@ export default function Home() {
           </>
         )}
       </main>
+      {destination !== "Settings" && destination !== "Year" && (
+        <div className={styles.mobileQuickActions} aria-label="Quick entry">
+          <button type="button" onClick={() => openEntry("expense")}>
+            <span aria-hidden="true">↑</span>
+            Expense
+          </button>
+          <button type="button" onClick={() => openEntry("income")}>
+            <span aria-hidden="true">↓</span>
+            Income
+          </button>
+        </div>
+      )}
+      <nav className={styles.mobileNavigation} aria-label="Mobile primary">
+        {mobileDestinations.map((item) => {
+          const index = destinations.indexOf(item);
+          return (
+            <button
+              className={
+                destination === item ? styles.activeMobileNavigation : undefined
+              }
+              key={item}
+              type="button"
+              aria-current={destination === item ? "page" : undefined}
+              onClick={() => selectDestination(item)}
+            >
+              <span aria-hidden="true">{destinationIcons[index]}</span>
+              <small>{item}</small>
+            </button>
+          );
+        })}
+        <button
+          className={
+            mobileMoreDestinations.includes(destination)
+              ? styles.activeMobileNavigation
+              : undefined
+          }
+          type="button"
+          aria-expanded={mobileMoreOpen}
+          aria-controls="mobile-more-menu"
+          onClick={() => setMobileMoreOpen((current) => !current)}
+        >
+          <span aria-hidden="true">•••</span>
+          <small>More</small>
+        </button>
+      </nav>
+      {mobileMoreOpen && (
+        <div
+          className={styles.mobileMoreBackdrop}
+          role="presentation"
+          onMouseDown={() => setMobileMoreOpen(false)}
+        >
+          <section
+            className={styles.mobileMoreSheet}
+            id="mobile-more-menu"
+            aria-label="More destinations"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div>
+              <span />
+              <strong>More</strong>
+              <button
+                type="button"
+                aria-label="Close more menu"
+                onClick={() => setMobileMoreOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            {mobileMoreDestinations.map((item) => {
+              const index = destinations.indexOf(item);
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  aria-current={destination === item ? "page" : undefined}
+                  onClick={() => selectDestination(item)}
+                >
+                  <span aria-hidden="true">{destinationIcons[index]}</span>
+                  <strong>{item}</strong>
+                  <small>›</small>
+                </button>
+              );
+            })}
+          </section>
+        </div>
+      )}
       <p className={styles.srAnnouncement} aria-live="polite">
         {announcement}
       </p>
@@ -709,8 +799,15 @@ function SheetCategoryRow({
           value={left}
           tone={left < 0 ? "negative" : "positive"}
         />
-        <LuxuryButton variant="quiet" onClick={onAdd}>
-          + Add
+        <LuxuryButton
+          variant="quiet"
+          className={styles.sheetAddButton}
+          aria-label={`Add expense to ${category.name}`}
+          title={`Add expense to ${category.name}`}
+          onClick={onAdd}
+        >
+          <span aria-hidden="true">＋</span>
+          <span>Add</span>
         </LuxuryButton>
       </div>
       {expanded && (
@@ -723,10 +820,13 @@ function SheetCategoryRow({
                 <span>{money.format(record.amount)}</span>
                 <button
                   type="button"
+                  className={styles.recordEditButton}
                   aria-label={`Edit ${record.description}`}
+                  title={`Edit ${record.description}`}
                   onClick={() => onEdit(record.id)}
                 >
-                  Edit
+                  <span aria-hidden="true">✎</span>
+                  <span>Edit</span>
                 </button>
               </div>
             ))

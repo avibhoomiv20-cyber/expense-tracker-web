@@ -57,9 +57,8 @@ type FinanceContextValue = {
   refresh: (forceFull?: boolean) => Promise<boolean>;
   saveExpense: (input: ExpenseInput) => Promise<boolean>;
   saveIncome: (input: IncomeInput) => Promise<boolean>;
-  saveCategoryBudget: (categoryId: string, rupees: number) => Promise<boolean>;
   saveCategoryBudgets: (
-    updates: Record<string, number>,
+    updates: Record<string, number>, effectiveFrom: string,
   ) => Promise<boolean>;
   savePlannedIncome: (year: number, month: number, rupees: number) => Promise<boolean>;
   deleteEntity: (entity: SyncEntity, key: string) => Promise<boolean>;
@@ -391,40 +390,31 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [applyOperations],
   );
 
-  const saveCategoryBudget = useCallback(
-    async (categoryID: string, rupees: number) => {
-      const category = snapshotRef.current.categories.find(
-        (row) => row.id === categoryID,
-      );
-      if (!category) return false;
-      return applyOperations([
-        {
-          entity: "category",
-          action: "upsert",
-          key: category.id,
-          base_revision: category.revision ?? 0,
-          row: {
-            name: category.name,
-            type: category.type,
-            monthly_budget_cents: Math.round(rupees * 100),
-            sort_order: category.sort_order,
-            is_default: category.is_default,
-            updated_at: new Date().toISOString(),
-          },
-        },
-      ]);
-    },
-    [applyOperations],
-  );
-
   const saveCategoryBudgets = useCallback(
-    async (updates: Record<string, number>) => {
+    async (updates: Record<string, number>, effectiveFrom: string) => {
       const operations: SyncOperation[] = [];
       for (const [categoryID, rupees] of Object.entries(updates)) {
         const category = snapshotRef.current.categories.find(
           (row) => row.id === categoryID,
         );
         if (!category) continue;
+        const amountCents = Math.round(rupees * 100);
+        const originalVersions = [...(category.budget_versions ?? [])]
+          .sort((left, right) => left.effective_from.localeCompare(right.effective_from));
+        const effectiveBudget = originalVersions
+          .filter((version) => version.effective_from <= effectiveFrom)
+          .at(-1)?.budget_cents ?? category.monthly_budget_cents;
+        if (effectiveBudget === amountCents) continue;
+        const versions = originalVersions
+          .filter((version) => version.effective_from !== effectiveFrom);
+        versions.push({
+          effective_from: effectiveFrom,
+          budget_cents: amountCents,
+        });
+        versions.sort((left, right) => left.effective_from.localeCompare(right.effective_from));
+        const today = new Date();
+        const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+        const active = versions.filter((version) => version.effective_from <= currentMonth).at(-1);
         operations.push({
           entity: "category",
           action: "upsert",
@@ -433,13 +423,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           row: {
             name: category.name,
             type: category.type,
-            monthly_budget_cents: Math.round(rupees * 100),
+            monthly_budget_cents: active?.budget_cents ?? category.monthly_budget_cents,
+            budget_versions: versions,
             sort_order: category.sort_order,
             is_default: category.is_default,
             updated_at: new Date().toISOString(),
           },
         });
       }
+      if (!operations.length) return false;
       return applyOperations(operations);
     },
     [applyOperations],
@@ -568,7 +560,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       refresh,
       saveExpense,
       saveIncome,
-      saveCategoryBudget,
       saveCategoryBudgets,
       savePlannedIncome,
       deleteEntity,
@@ -583,7 +574,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       online,
       pendingConflict,
       refresh,
-      saveCategoryBudget,
       saveCategoryBudgets,
       saveExpense,
       saveIncome,

@@ -49,7 +49,7 @@ Deno.serve(async (request) => {
   }
 
   const [{ data: categories, error: categoryError }, { data: expenses, error: expenseError }, { data: incomes, error: incomeError }, { data: plan, error: planError }] = await Promise.all([
-    supabase.from("expense_categories").select("id,type").order("sort_order"),
+    supabase.from("expense_categories").select("id,type,monthly_budget_cents,budget_versions").order("sort_order"),
     supabase.from("expenses").select("category_id,expense_type,amount_cents,spent_on").gte("spent_on", monthStart(selectedMonth)).lt("spent_on", monthEnd(selectedMonth)),
     supabase.from("income_entries").select("amount_cents,received_on").gte("received_on", monthStart(selectedMonth)).lt("received_on", monthEnd(selectedMonth)),
     supabase.from("monthly_budget_settings").select("planned_income_cents").eq("year", Number(selectedMonth.slice(0, 4))).eq("month", Number(selectedMonth.slice(5, 7))).maybeSingle(),
@@ -88,16 +88,22 @@ Deno.serve(async (request) => {
   return answer ? json({ answer, sourceSummary: context.sourceSummary, usage }) : json({ error: "The assistant returned no answer." }, 502);
 });
 
-function buildContext(categories: Array<{ id: string; type: string }>, expenses: Array<{ category_id: string | null; expense_type: string; amount_cents: number }>, incomes: Array<{ amount_cents: number }>, plannedIncomeCents: number, month: string) {
+function buildContext(categories: Array<{ id: string; type: string; monthly_budget_cents: number; budget_versions?: Array<{ effective_from: string; budget_cents: number }> }>, expenses: Array<{ category_id: string | null; expense_type: string; amount_cents: number }>, incomes: Array<{ amount_cents: number }>, plannedIncomeCents: number, month: string) {
   const typeTotals: Record<string, number> = {};
+  const budgetByTypeCents: Record<string, number> = {};
   const categoryType = new Map(categories.map((item) => [item.id, item.type]));
+  for (const item of categories) {
+    const effectiveDate = `${month}-01`;
+    const active = [...(item.budget_versions ?? [])].filter((version) => version.effective_from <= effectiveDate).sort((left, right) => left.effective_from.localeCompare(right.effective_from)).at(-1);
+    budgetByTypeCents[item.type] = (budgetByTypeCents[item.type] ?? 0) + Number(active?.budget_cents ?? item.monthly_budget_cents ?? 0);
+  }
   for (const item of expenses) {
     const type = categoryType.get(item.category_id ?? "") ?? item.expense_type ?? "uncategorized";
     typeTotals[type] = (typeTotals[type] ?? 0) + Number(item.amount_cents);
   }
   const spentCents = expenses.reduce((sum, item) => sum + Number(item.amount_cents), 0);
   const incomeCents = incomes.reduce((sum, item) => sum + Number(item.amount_cents), 0);
-  return { selectedMonth: month, plannedIncomeCents: Number(plannedIncomeCents), incomeCents, spentCents, remainingCents: incomeCents - spentCents, spendingByTypeCents: typeTotals, sourceSummary: { incomeRecords: incomes.length, expenseRecords: expenses.length, categoryGroups: Object.keys(typeTotals).length } };
+  return { selectedMonth: month, plannedIncomeCents: Number(plannedIncomeCents), incomeCents, spentCents, remainingCents: incomeCents - spentCents, budgetByTypeCents, spendingByTypeCents: typeTotals, sourceSummary: { incomeRecords: incomes.length, expenseRecords: expenses.length, categoryGroups: Object.keys(budgetByTypeCents).length } };
 }
 
 function monthStart(month: string) { return `${month}-01`; }

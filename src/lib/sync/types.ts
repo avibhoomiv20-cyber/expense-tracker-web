@@ -12,6 +12,10 @@ export type CategoryRow = {
   name: string;
   type: ExpenseType;
   monthly_budget_cents: number;
+  budget_versions: Array<{
+    effective_from: string;
+    budget_cents: number;
+  }>;
   sort_order: number;
   is_default: boolean;
   updated_at: string;

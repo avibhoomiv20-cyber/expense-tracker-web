@@ -40,6 +40,17 @@ type MonthPreview = {
   incomes: IncomeRow[];
 };
 
+function budgetForMonth(
+  category: FinanceSnapshot["categories"][number],
+  monthPrefix: string,
+) {
+  const effectiveDate = `${monthPrefix}-01`;
+  return [...(category.budget_versions ?? [])]
+    .filter((version) => version.effective_from <= effectiveDate)
+    .sort((left, right) => left.effective_from.localeCompare(right.effective_from))
+    .at(-1)?.budget_cents ?? Number(category.monthly_budget_cents || 0);
+}
+
 function monthDataFromSnapshot(
   snapshot: FinanceSnapshot,
   month: Date,
@@ -61,7 +72,7 @@ function monthDataFromSnapshot(
       id: category.id,
       name: category.name,
       type: category.type,
-      budget: Number(category.monthly_budget_cents || 0) / 100,
+      budget: budgetForMonth(category, prefix) / 100,
       actual:
         records.reduce(
           (sum, expense) => sum + Number(expense.amount_cents || 0),
@@ -121,7 +132,7 @@ function monthDataFromSnapshot(
         .filter((category) => category.type !== "assets")
         .reduce(
           (sum, category) =>
-            sum + Number(category.monthly_budget_cents || 0),
+            sum + budgetForMonth(category, prefix),
           0,
         ) / 100,
     spent:
@@ -313,7 +324,7 @@ export default function Home() {
           />
         ) : destination === "Budget" ? (
           <BudgetView
-            key={monthLabel}
+            key={`${monthLabel}-${finance.snapshot.highWater}`}
             data={monthData}
             month={month}
             monthLabel={monthLabel}
@@ -1304,12 +1315,18 @@ function BudgetView({
   month: Date;
   monthLabel: string;
   syncing: boolean;
-  onSaveCategories: (updates: Record<string, number>) => Promise<boolean>;
+  onSaveCategories: (updates: Record<string, number>, effectiveFrom: string) => Promise<boolean>;
   onSavePlan: (year: number, month: number, rupees: number) => Promise<boolean>;
 }) {
+  const finance = useFinance();
+  const [budgetTab, setBudgetTab] = useState<"plan" | "coach" | "history">("plan");
   const [plannedIncome, setPlannedIncome] = useState(String(data.planned || ""));
   const [expandedGroup, setExpandedGroup] = useState<string | null>("Regular commitments");
   const [saveMessage, setSaveMessage] = useState("");
+  const [coachQuestion, setCoachQuestion] = useState("");
+  const [coachAnswer, setCoachAnswer] = useState("");
+  const [coachError, setCoachError] = useState("");
+  const [askingCoach, setAskingCoach] = useState(false);
   const groupDefinitions = [
     ["Regular commitments", ["regular"]],
     ["Irregular commitments", ["irregular"]],
@@ -1337,17 +1354,64 @@ function BudgetView({
           .map((category) => [category.id, category.budget]),
       ),
   );
-  const allocated = Object.values(categoryBudgets).reduce(
-    (sum, amount) => sum + amount,
-    0,
-  );
+  const spendingAllocated = groups
+    .filter((group) => group.name !== "Savings & assets")
+    .flatMap((group) => group.categories)
+    .reduce((sum, category) => sum + (categoryBudgets[category.id] ?? category.budget), 0);
+  const wealthAllocated = groups
+    .filter((group) => group.name === "Savings & assets")
+    .flatMap((group) => group.categories)
+    .reduce((sum, category) => sum + (categoryBudgets[category.id] ?? category.budget), 0);
+  const allocated = spendingAllocated + wealthAllocated;
   const allocationPercent = Number(plannedIncome) > 0 ? Math.min(100, Math.round((allocated / Number(plannedIncome)) * 100)) : 0;
+  async function askBudgetCoach() {
+    const question = coachQuestion.trim();
+    if (!question || askingCoach) return;
+    setAskingCoach(true);
+    setCoachError("");
+    try {
+      const response = await finance.askAI({
+        message: question,
+        selectedMonth: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`,
+        history: [],
+      });
+      setCoachAnswer(response.answer);
+    } catch (error) {
+      setCoachError(error instanceof Error ? error.message : "Budget Coach is temporarily unavailable.");
+    } finally {
+      setAskingCoach(false);
+    }
+  }
   return (
     <div className={styles.destinationStack}>
+      <section className={styles.aiSuggestions} aria-label="Budget sections">
+        <button type="button" aria-pressed={budgetTab === "plan"} onClick={() => setBudgetTab("plan")}>Plan</button>
+        <button type="button" aria-pressed={budgetTab === "coach"} onClick={() => setBudgetTab("coach")}>AI Budget Coach</button>
+        <button type="button" aria-pressed={budgetTab === "history"} onClick={() => setBudgetTab("history")}>Change history</button>
+      </section>
+      {budgetTab === "coach" ? (
+        <section className={styles.aiStudio}>
+          <div className={styles.aiStudioHeading}><div><p className="eyebrow">Read-only guidance</p><h2>AI Budget Coach</h2><p>Ask how to adjust your plan using anonymous totals for {monthLabel}. The coach cannot change a budget.</p></div><span className={styles.aiPrivacyBadge}>Private aggregates</span></div>
+          <div className={styles.aiSuggestions}>
+            {["Suggest a realistic budget using my spending", "Where am I over budget?", "How can I increase savings safely?"].map((question) => <button type="button" key={question} onClick={() => setCoachQuestion(question)}>{question}</button>)}
+          </div>
+          {coachAnswer && <div className={styles.aiConversation}><article data-role="assistant"><span>Budget Coach</span><p>{coachAnswer}</p></article></div>}
+          {coachError && <div className={styles.aiError}><strong>Coach unavailable</strong><p>{coachError}</p></div>}
+          <div className={styles.aiComposer}><textarea maxLength={600} value={coachQuestion} onChange={(event) => setCoachQuestion(event.target.value)} placeholder="Ask a budget question…" /><div><small>{coachQuestion.length}/600</small><LuxuryButton disabled={askingCoach || !coachQuestion.trim()} onClick={() => void askBudgetCoach()}>{askingCoach ? "Thinking…" : "Ask coach"}</LuxuryButton></div></div>
+        </section>
+      ) : budgetTab === "history" ? (
+        <section className="luxuryCard">
+          <div className={styles.sectionHeading}><div><p className="eyebrow">Audit trail</p><h2>Budget changes</h2></div></div>
+          <div className={styles.budgetGroups}>{finance.snapshot.categories.flatMap((category) => {
+            const versions = category.budget_versions ?? [];
+            return versions.length > 1 ? versions.map((version) => ({ name: category.name, ...version })) : [];
+          }).sort((a, b) => b.effective_from.localeCompare(a.effective_from)).map((version) => <article className={styles.budgetGroup} key={`${version.name}-${version.effective_from}`}><div className={styles.budgetGroupSummary}><span className={styles.budgetRail} /><div><strong>{version.name}</strong><small>{version.effective_from === "1900-01-01" ? "Original budget" : `Effective from ${new Date(`${version.effective_from}T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`}</small></div><strong>{money.format(version.budget_cents / 100)}</strong></div></article>)}</div>
+        </section>
+      ) : (<>
       <section className={styles.budgetHero}>
-        <div><p className="eyebrow">Monthly plan</p><h2>Shape {monthLabel} with intention</h2><p>Changes are written through conflict-safe V3 sync.</p></div>
+        <div><p className="eyebrow">Budget plan</p><h2>Plan in {monthLabel}</h2><p>Budgets continue forward until you change them. Earlier months stay unchanged.</p></div>
         <div className={styles.planEditor}>
-          <label><span>Planned income</span><input value={plannedIncome} onChange={(event) => setPlannedIncome(event.target.value.replace(/\D/g, ""))} inputMode="numeric" /></label>
+          <label><span>Expected income (optional)</span><input aria-label="Expected income for this month" value={plannedIncome} onChange={(event) => setPlannedIncome(event.target.value.replace(/\D/g, ""))} inputMode="numeric" /></label>
           <LuxuryButton
             disabled={syncing}
             onClick={async () => {
@@ -1356,7 +1420,7 @@ function BudgetView({
                 month.getMonth() + 1,
                 Number(plannedIncome || 0),
               );
-              setSaveMessage(saved ? "Planned income saved." : "Planned income was not changed.");
+              setSaveMessage(saved ? "Expected income saved." : "Expected income was not changed.");
             }}
           >
             {syncing ? "Saving…" : "Save plan"}
@@ -1364,9 +1428,9 @@ function BudgetView({
         </div>
       </section>
       <section className={styles.budgetHealth}>
-        <div><strong>Budget health</strong><span>{allocationPercent}% allocated</span></div>
+        <div><strong>Budget health</strong><span>{Number(plannedIncome) > 0 ? `${allocationPercent}% of expected income allocated` : "Expected income is optional"}</span></div>
         <div><span style={{ width: `${allocationPercent}%` }} /></div>
-        <p>{money.format(allocated)} planned from {money.format(Number(plannedIncome || 0))} income.</p>
+        <p>{money.format(spendingAllocated)} spending · {money.format(wealthAllocated)} savings and assets · {money.format(allocated)} total.</p>
       </section>
       <section className={styles.budgetGroups}>
         {groups.map((group) => {
@@ -1426,10 +1490,11 @@ function BudgetView({
                             categoryBudgets[category.id] ?? category.budget,
                           ]),
                         );
-                        const saved = await onSaveCategories(updates);
+                        const effectiveFrom = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-01`;
+                        const saved = await onSaveCategories(updates, effectiveFrom);
                         setSaveMessage(
                           saved
-                            ? `${group.name} saved.`
+                            ? `${group.name} saved from ${monthLabel} onward. Earlier months were not changed.`
                             : `${group.name} was not changed.`,
                         );
                       }}
@@ -1444,6 +1509,7 @@ function BudgetView({
         })}
       </section>
       {saveMessage && <p className={styles.settingsFeedback} role="status">{saveMessage}</p>}
+      </>)}
     </div>
   );
 }

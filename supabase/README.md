@@ -37,14 +37,21 @@ expense rows and does not modify user data.
 Apply the remaining migrations in this order:
 
 1. `migrations/20260729_expense_sync_v2_pull.sql`
-2. `migrations/20260729_expense_sync_v3_batch.sql`
-3. `migrations/20260729_expense_sync_v3_1_category_delete.sql`
+2. `migrations/20260729_expense_budget_versions.sql`
+3. `migrations/20260729_expense_sync_v3_batch.sql`
+4. `migrations/20260729_expense_sync_v3_1_category_delete.sql`
 
 V2 exposes authenticated revision pulls. V3 adds an atomic batch-write RPC with
 base-revision conflict checks and idempotent batch IDs. V3.1 atomically moves
 linked expenses to Uncategorized before deleting their category, allowing the
 normal revision triggers to publish both the expense updates and category
 tombstone. Installing V3.1 does not rewrite existing records.
+
+The budget-version migration keeps one effective-dated entry only when a
+category budget changes. Existing category budgets become the historical
+baseline. Re-run the V3 batch migration after installing it on an existing
+project so versioned web writes are accepted. Older Mac builds remain safe:
+their current-month edits are captured by the compatibility trigger.
 
 The Mac and local HTML clients now both use these RPCs. The HTML client stores
 only a rejected batch and its conflict decisions in browser local storage, and

@@ -190,16 +190,21 @@ begin
 
         if entity_name = 'category' then
             insert into public.expense_categories
-                (id, user_id, name, type, monthly_budget_cents, sort_order, is_default, updated_at)
+                (id, user_id, name, type, monthly_budget_cents, budget_versions, sort_order, is_default, updated_at)
             values
                 (record_key_value::uuid, caller_id, row_data ->> 'name', row_data ->> 'type',
                  (row_data ->> 'monthly_budget_cents')::bigint,
+                 coalesce(row_data -> 'budget_versions', '[]'::jsonb),
                  (row_data ->> 'sort_order')::integer,
                  coalesce((row_data ->> 'is_default')::boolean, false),
                  coalesce((row_data ->> 'updated_at')::timestamptz, now()))
             on conflict (id) do update set
                 name = excluded.name, type = excluded.type,
                 monthly_budget_cents = excluded.monthly_budget_cents,
+                budget_versions = case
+                    when row_data ? 'budget_versions' then excluded.budget_versions
+                    else public.expense_categories.budget_versions
+                end,
                 sort_order = excluded.sort_order, is_default = excluded.is_default,
                 updated_at = excluded.updated_at
             where expense_categories.user_id = caller_id;

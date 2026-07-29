@@ -1,0 +1,69 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  font-size: 0.78rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  transition:
+    transform var(--motion-fast) var(--ease-luxury),
+    border-color var(--motion-fast) ease,
+    background var(--motion-fast) ease,
+    box-shadow var(--motion-standard) var(--ease-luxury);
+}
+
+.button:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+  transform: none;
+}
+
+.primary {
+  color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--action-primary) 88%, white), var(--action-primary));
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.18),
+    0 9px 22px color-mix(in srgb, var(--action-primary) 22%, transparent);
+}
+
+.primary:hover {
+  background: var(--action-primary-hover);
+  box-shadow: 0 13px 28px color-mix(in srgb, var(--action-primary) 26%, transparent);
+  transform: translateY(-1px);
+}
+
+.secondary {
+  color: var(--ink-primary);
+  border-color: var(--line-subtle);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+}
+
+.secondary:hover,
+.quiet:hover {
+  border-color: color-mix(in srgb, var(--action-primary) 24%, var(--line-subtle));
+  background: var(--surface-raised);
+}
+
+.quiet {
+  color: var(--action-primary);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--action-primary) 8%, transparent);
+}
+
+.destructive {
+  color: var(--negative);
+  border-color: color-mix(in srgb, var(--negative) 18%, transparent);
+  background: color-mix(in srgb, var(--negative) 7%, transparent);
+}
+
+.destructive:hover {
+  background: color-mix(in srgb, var(--negative) 12%, transparent);
+}

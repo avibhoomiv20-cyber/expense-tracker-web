@@ -10,6 +10,7 @@ import type {
 } from "@/lib/ai/types";
 import type {
   ExpenseRow,
+  ExpenseType,
   FinanceSnapshot,
   IncomeRow,
   PendingConflict,
@@ -412,8 +413,10 @@ export default function Home() {
             month={month}
             monthLabel={monthLabel}
             syncing={finance.syncing}
+            onSaveCategory={finance.saveCategory}
             onSaveCategories={finance.saveCategoryBudgets}
             onSavePlan={finance.savePlannedIncome}
+            onDeleteCategory={(id) => finance.deleteEntity("category", id)}
           />
         ) : destination === "Settings" ? (
           <SettingsView
@@ -1661,15 +1664,25 @@ function BudgetView({
   month,
   monthLabel,
   syncing,
+  onSaveCategory,
   onSaveCategories,
   onSavePlan,
+  onDeleteCategory,
 }: {
   data: MonthPreview;
   month: Date;
   monthLabel: string;
   syncing: boolean;
+  onSaveCategory: (input: {
+    id?: string;
+    name: string;
+    type: ExpenseType;
+    monthlyBudget: number;
+    effectiveFrom: string;
+  }) => Promise<boolean>;
   onSaveCategories: (updates: Record<string, number>, effectiveFrom: string) => Promise<boolean>;
   onSavePlan: (year: number, month: number, rupees: number) => Promise<boolean>;
+  onDeleteCategory: (id: string) => Promise<boolean>;
 }) {
   const finance = useFinance();
   const coachConversationKey = `expense-ai-budget:${finance.user?.id ?? ""}`;
@@ -1679,6 +1692,7 @@ function BudgetView({
   );
   const [expandedGroup, setExpandedGroup] = useState<string | null>("Regular commitments");
   const [saveMessage, setSaveMessage] = useState("");
+  const [categoryEditor, setCategoryEditor] = useState<SheetCategory | "new" | null>(null);
   const [coachQuestion, setCoachQuestion] = useState("");
   const [coachMessages, setCoachMessages] = useState<AIChatMessage[]>(
     () => readStoredAIConversation(coachConversationKey),
@@ -1709,6 +1723,7 @@ function BudgetView({
       .map((category) => ({
         id: category.id,
         name: category.name,
+        type: category.type as ExpenseType,
         budget: category.budget,
       })),
   }));
@@ -1848,6 +1863,29 @@ function BudgetView({
         </div>
         <strong>{money.format(totalBudget)}</strong>
       </section>
+      <section className={styles.categoryCommand}>
+        <div>
+          <p className="eyebrow">Category structure</p>
+          <h2>Organise where your money goes</h2>
+          <p>Create categories, rename them, change their type, or update their monthly budget.</p>
+        </div>
+        <LuxuryButton
+          disabled={syncing}
+          onClick={() => setCategoryEditor("new")}
+        >
+          + Add category
+        </LuxuryButton>
+      </section>
+      {!data.categories.some((category) => category.id) && (
+        <section className={styles.categoryEmpty}>
+          <span aria-hidden="true">＋</span>
+          <h2>Create your first category</h2>
+          <p>Start with a category such as Groceries, Rent, or Transport. You can change it at any time.</p>
+          <LuxuryButton onClick={() => setCategoryEditor("new")}>
+            Add first category
+          </LuxuryButton>
+        </section>
+      )}
       <section className={styles.budgetGroups}>
         {groups.map((group) => {
           const amount = group.categories.reduce(
@@ -1881,11 +1919,12 @@ function BudgetView({
               </div>
               {expanded && (
                 <div className={styles.budgetCategoryList}>
-                  <div><span>Category</span><span>Monthly budget</span></div>
+                  <div className={styles.budgetCategoryHeader}><span>Category</span><span>Monthly budget</span><span>Actions</span></div>
                   {group.categories.map((category) => (
-                    <label key={category.name}>
+                    <div className={styles.budgetCategoryItem} key={category.id}>
                       <strong>{category.name}</strong>
-                      <span>
+                      <label>
+                        <span className={styles.srAnnouncement}>{category.name} monthly budget</span>
                         ₹
                         <input
                           aria-label={`${category.name} monthly budget`}
@@ -1899,11 +1938,21 @@ function BudgetView({
                           }}
                           inputMode="numeric"
                         />
-                      </span>
-                    </label>
+                      </label>
+                      <LuxuryButton
+                        variant="quiet"
+                        aria-label={`Edit ${category.name}`}
+                        onClick={() => {
+                          const source = data.categories.find((item) => item.id === category.id);
+                          if (source) setCategoryEditor(source);
+                        }}
+                      >
+                        Edit
+                      </LuxuryButton>
+                    </div>
                   ))}
                   <div className={styles.budgetSaveRow}>
-                    <span />
+                    <span /><span />
                     <LuxuryButton
                       disabled={syncing || !groupDirty}
                       onClick={async () => {
@@ -1932,7 +1981,230 @@ function BudgetView({
         })}
       </section>
       {saveMessage && <p className={styles.settingsFeedback} role="status">{saveMessage}</p>}
+      {categoryEditor && (
+        <CategoryDialog
+          category={categoryEditor === "new" ? null : categoryEditor}
+          categories={data.categories.filter((category) => category.id)}
+          monthLabel={monthLabel}
+          syncing={syncing}
+          onClose={() => setCategoryEditor(null)}
+          onSave={async (input) => {
+            const effectiveFrom = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-01`;
+            const saved = await onSaveCategory({ ...input, effectiveFrom });
+            setSaveMessage(saved ? `${input.name.trim()} saved.` : `${input.name.trim()} was not changed.`);
+            return saved;
+          }}
+          onDelete={async (id) => {
+            const deleted = await onDeleteCategory(id);
+            setSaveMessage(deleted ? "Category deleted. Existing expenses are now Uncategorized." : "Category was not deleted.");
+            return deleted;
+          }}
+        />
+      )}
       </>)}
+    </div>
+  );
+}
+
+const categoryTypeOptions: Array<{ value: ExpenseType; label: string }> = [
+  { value: "regular", label: "Regular" },
+  { value: "irregular", label: "Irregular" },
+  { value: "variable", label: "Variable" },
+  { value: "obligations", label: "Obligations" },
+  { value: "savings", label: "Savings" },
+  { value: "assets", label: "Assets" },
+];
+
+function CategoryDialog({
+  category,
+  categories,
+  monthLabel,
+  syncing,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  category: SheetCategory | null;
+  categories: SheetCategory[];
+  monthLabel: string;
+  syncing: boolean;
+  onClose: () => void;
+  onSave: (input: {
+    id?: string;
+    name: string;
+    type: ExpenseType;
+    monthlyBudget: number;
+  }) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
+}) {
+  const [name, setName] = useState(category?.name ?? "");
+  const [type, setType] = useState<ExpenseType>(
+    (category?.type as ExpenseType | undefined) ?? "variable",
+  );
+  const [monthlyBudget, setMonthlyBudget] = useState(
+    category?.budget ? String(category.budget) : "",
+  );
+  const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [formError, setFormError] = useState("");
+  const trimmedName = name.trim();
+  const numericBudget = Number(monthlyBudget || 0);
+  const duplicateName = categories.some(
+    (item) =>
+      item.id !== category?.id &&
+      item.name.trim().toLocaleLowerCase() === trimmedName.toLocaleLowerCase(),
+  );
+  const canSave =
+    trimmedName.length > 0 &&
+    trimmedName.length <= 80 &&
+    !duplicateName &&
+    Number.isFinite(numericBudget) &&
+    numericBudget >= 0;
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose, saving]);
+
+  async function save() {
+    if (!trimmedName) {
+      setFormError("Enter a category name.");
+      return;
+    }
+    if (duplicateName) {
+      setFormError("A category with this name already exists.");
+      return;
+    }
+    if (!Number.isFinite(numericBudget) || numericBudget < 0) {
+      setFormError("Enter a monthly budget of zero or more.");
+      return;
+    }
+    setSaving(true);
+    setFormError("");
+    const saved = await onSave({
+      id: category?.id,
+      name: trimmedName,
+      type,
+      monthlyBudget: numericBudget,
+    });
+    setSaving(false);
+    if (saved) onClose();
+    else setFormError("The category was not uploaded. Review the sync status.");
+  }
+
+  async function remove() {
+    if (!category?.id) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setSaving(true);
+    setFormError("");
+    const deleted = await onDelete(category.id);
+    setSaving(false);
+    if (deleted) onClose();
+    else setFormError("The category was not deleted. Review the sync status.");
+  }
+
+  return (
+    <div className={styles.modalBackdrop} role="presentation">
+      <section
+        className={styles.modal}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="category-dialog-title"
+      >
+        <div className={styles.modalHeading}>
+          <div>
+            <p className="eyebrow">Budget structure</p>
+            <h2 id="category-dialog-title">
+              {category ? "Edit category" : "New category"}
+            </h2>
+          </div>
+          <button
+            className="iconButton"
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <p className={styles.previewNotice}>
+          Category details sync across your devices. Budget changes apply from {monthLabel} onward.
+        </p>
+        <label className={styles.field}>
+          <span>Name</span>
+          <input
+            autoFocus
+            maxLength={80}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setFormError("");
+            }}
+            placeholder="e.g. Groceries"
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Type</span>
+          <select
+            value={type}
+            onChange={(event) => setType(event.target.value as ExpenseType)}
+          >
+            {categoryTypeOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Monthly budget</span>
+          <input
+            type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            value={monthlyBudget}
+            onChange={(event) => {
+              setMonthlyBudget(event.target.value);
+              setFormError("");
+            }}
+            placeholder="₹0"
+          />
+        </label>
+        {formError && <p className={styles.formError} role="alert">{formError}</p>}
+        <div className={styles.modalActions}>
+          {category && (
+            <LuxuryButton
+              variant="destructive"
+              disabled={saving || syncing}
+              onClick={() => void remove()}
+            >
+              {confirmDelete ? "Confirm delete" : "Delete category"}
+            </LuxuryButton>
+          )}
+          <span className={styles.actionSpacer} />
+          <LuxuryButton variant="secondary" disabled={saving} onClick={onClose}>
+            Cancel
+          </LuxuryButton>
+          <LuxuryButton
+            disabled={saving || syncing || !canSave}
+            onClick={() => void save()}
+          >
+            {saving || syncing ? "Saving…" : "Save category"}
+          </LuxuryButton>
+        </div>
+        {confirmDelete && (
+          <p className={styles.deleteNotice} role="status">
+            Existing expenses will remain and move to Uncategorized after deletion.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

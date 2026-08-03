@@ -1574,6 +1574,62 @@
   font-size: 0.75rem;
 }
 
+.categoryCommand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 22px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.categoryCommand h2,
+.categoryEmpty h2 {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.categoryCommand div > p:last-child,
+.categoryEmpty p {
+  margin-top: 5px;
+  color: var(--ink-secondary);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.categoryEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 230px;
+  padding: 28px;
+  place-content: center;
+  border: 1px dashed color-mix(in srgb, var(--action-primary) 30%, var(--line-subtle));
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--action-primary) 4%, var(--surface));
+  text-align: center;
+}
+
+.categoryEmpty > span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: white;
+  background: var(--action-primary);
+  font-size: 1.25rem;
+}
+
+.categoryEmpty p {
+  max-width: 430px;
+  margin-bottom: 6px;
+}
+
 .budgetTotalSummary {
   display: flex;
   align-items: center;
@@ -1681,32 +1737,34 @@
   animation: reveal var(--motion-standard) var(--ease-luxury);
 }
 
-.budgetCategoryList > div,
-.budgetCategoryList > label {
+.budgetCategoryHeader,
+.budgetCategoryItem,
+.budgetSaveRow {
   display: grid;
-  grid-template-columns: 1fr 180px;
+  grid-template-columns: minmax(160px, 1fr) 180px 90px;
   align-items: center;
+  gap: 10px;
   min-height: 48px;
   padding: 0 12px;
   border-top: 1px solid var(--line-subtle);
 }
 
-.budgetCategoryList > div {
+.budgetCategoryHeader {
   color: var(--ink-tertiary);
   font-size: 0.69rem;
   font-weight: 700;
 }
 
-.budgetCategoryList > div span:last-child {
+.budgetCategoryHeader span:nth-child(n + 2) {
   text-align: right;
 }
 
-.budgetCategoryList > label {
+.budgetCategoryItem {
   color: var(--ink-secondary);
   font-size: 0.78rem;
 }
 
-.budgetCategoryList label > span {
+.budgetCategoryItem > label {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1736,8 +1794,16 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
+  grid-template-columns: minmax(160px, 1fr) 180px 90px;
   padding-top: 10px;
   background: var(--surface);
+}
+
+.deleteNotice {
+  margin-top: 12px;
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  text-align: left;
 }
 
 .settingsStatus > span {
@@ -2484,6 +2550,7 @@
 
   .recordsCommand,
   .budgetHero,
+  .categoryCommand,
   .insightHero,
   .aiStudioHeading {
     align-items: stretch;
@@ -2792,11 +2859,30 @@
     padding: 0 12px 14px;
   }
 
-  .budgetCategoryList > div,
-  .budgetCategoryList > label {
-    grid-template-columns: minmax(0, 1fr) 132px;
+  .budgetCategoryHeader {
+    display: none;
+  }
+
+  .budgetCategoryItem {
+    grid-template-columns: minmax(0, 1fr) auto;
     min-height: 58px;
-    padding: 0 6px;
+    padding: 10px 6px;
+  }
+
+  .budgetCategoryItem > strong {
+    grid-column: 1 / -1;
+  }
+
+  .budgetCategoryItem > label {
+    justify-content: flex-start;
+  }
+
+  .budgetSaveRow {
+    grid-template-columns: 1fr;
+  }
+
+  .budgetSaveRow > span {
+    display: none;
   }
 
   .budgetCategoryList input {

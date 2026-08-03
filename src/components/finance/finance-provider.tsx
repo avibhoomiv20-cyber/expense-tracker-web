@@ -19,6 +19,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { applySyncBatch, pullSnapshot } from "@/lib/sync/repository";
 import {
   EMPTY_SNAPSHOT,
+  type ExpenseType,
   type FinanceSnapshot,
   type PendingConflict,
   type SyncConflict,
@@ -41,6 +42,14 @@ type IncomeInput = {
   date: string;
 };
 
+type CategoryInput = {
+  id?: string;
+  name: string;
+  type: ExpenseType;
+  monthlyBudget: number;
+  effectiveFrom: string;
+};
+
 type FinanceContextValue = {
   user: User | null;
   snapshot: FinanceSnapshot;
@@ -57,6 +66,7 @@ type FinanceContextValue = {
   refresh: (forceFull?: boolean) => Promise<boolean>;
   saveExpense: (input: ExpenseInput) => Promise<boolean>;
   saveIncome: (input: IncomeInput) => Promise<boolean>;
+  saveCategory: (input: CategoryInput) => Promise<boolean>;
   saveCategoryBudgets: (
     updates: Record<string, number>, effectiveFrom: string,
   ) => Promise<boolean>;
@@ -390,6 +400,69 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [applyOperations],
   );
 
+  const saveCategory = useCallback(
+    async (input: CategoryInput) => {
+      const existing = input.id
+        ? snapshotRef.current.categories.find((row) => row.id === input.id)
+        : undefined;
+      if (input.id && !existing) return false;
+
+      const amountCents = Math.round(input.monthlyBudget * 100);
+      const versions = existing
+        ? [...(existing.budget_versions ?? [])].sort((left, right) =>
+            left.effective_from.localeCompare(right.effective_from),
+          )
+        : [{ effective_from: "1900-01-01", budget_cents: amountCents }];
+      if (existing) {
+        const effectiveBudget = versions
+          .filter((version) => version.effective_from <= input.effectiveFrom)
+          .at(-1)?.budget_cents ?? existing.monthly_budget_cents;
+        if (effectiveBudget !== amountCents) {
+          const matchingIndex = versions.findIndex(
+            (version) => version.effective_from === input.effectiveFrom,
+          );
+          const nextVersion = {
+            effective_from: input.effectiveFrom,
+            budget_cents: amountCents,
+          };
+          if (matchingIndex >= 0) versions[matchingIndex] = nextVersion;
+          else versions.push(nextVersion);
+          versions.sort((left, right) =>
+            left.effective_from.localeCompare(right.effective_from),
+          );
+        }
+      }
+
+      const today = new Date();
+      const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`;
+      const activeBudget = versions
+        .filter((version) => version.effective_from <= currentMonth)
+        .at(-1)?.budget_cents ?? amountCents;
+      const nextSortOrder = snapshotRef.current.categories.reduce(
+        (highest, category) => Math.max(highest, category.sort_order),
+        -1,
+      ) + 1;
+      return applyOperations([
+        {
+          entity: "category",
+          action: "upsert",
+          key: existing?.id ?? crypto.randomUUID(),
+          base_revision: existing?.revision ?? 0,
+          row: {
+            name: input.name.trim(),
+            type: input.type,
+            monthly_budget_cents: activeBudget,
+            budget_versions: versions,
+            sort_order: existing?.sort_order ?? nextSortOrder,
+            is_default: existing?.is_default ?? false,
+            updated_at: new Date().toISOString(),
+          },
+        },
+      ]);
+    },
+    [applyOperations],
+  );
+
   const saveCategoryBudgets = useCallback(
     async (updates: Record<string, number>, effectiveFrom: string) => {
       const operations: SyncOperation[] = [];
@@ -560,6 +633,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       refresh,
       saveExpense,
       saveIncome,
+      saveCategory,
       saveCategoryBudgets,
       savePlannedIncome,
       deleteEntity,
@@ -574,6 +648,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       online,
       pendingConflict,
       refresh,
+      saveCategory,
       saveCategoryBudgets,
       saveExpense,
       saveIncome,
